@@ -345,6 +345,7 @@ extern "C" {
 #pragma clang diagnostic ignored "-Watimport-in-framework-header"
 #endif
 @import AVFAudio;
+@import AuthenticationServices;
 @import ObjectiveC;
 @import WebKit;
 #endif
@@ -368,6 +369,15 @@ extern "C" {
 #endif
 
 #if defined(__OBJC__)
+
+@class ASWebAuthenticationSession;
+/// “Sign in with 1minRelay” (OAuth), the same flow as the website: the relay’s consent page opens in a system sign-in sheet, the one-time
+/// code that comes back is swapped for the relay key by the Koko sync server (it holds the app secret), and the key is saved on the provider.
+SWIFT_CLASS("_TtC8KokoChat10OneMinAuth")
+@interface OneMinAuth : NSObject <ASWebAuthenticationPresentationContextProviding>
+- (ASPresentationAnchor _Nonnull)presentationAnchorForWebAuthenticationSession:(ASWebAuthenticationSession * _Nonnull)session SWIFT_WARN_UNUSED_RESULT;
+- (nonnull instancetype)init OBJC_DESIGNATED_INITIALIZER;
+@end
 
 /// Runs plugins. They live in a hidden web view that exposes the same <code>api</code> the website gives them.
 SWIFT_CLASS("_TtC8KokoChat10PluginHost")

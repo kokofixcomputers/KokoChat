@@ -46,6 +46,16 @@
     "swift-dependencies" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/Models.swiftdeps",
     "swiftmodule" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/Models~partial.swiftmodule"
   },
+  "/Users/ct/kokochat/ios/KokoChat/OneMinAuth.swift" : {
+    "const-values" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth.swiftconstvalues",
+    "dependencies" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth.d",
+    "diagnostics" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth.dia",
+    "index-unit-output-path" : "/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth.o",
+    "llvm-bc" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth.bc",
+    "object" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth.o",
+    "swift-dependencies" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth.swiftdeps",
+    "swiftmodule" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/OneMinAuth~partial.swiftmodule"
+  },
   "/Users/ct/kokochat/ios/KokoChat/PluginJS.swift" : {
     "const-values" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/PluginJS.swiftconstvalues",
     "dependencies" : "/Users/ct/kokochat/ios/build-sim/Build/Intermediates.noindex/KokoChat.build/Debug-iphonesimulator/KokoChat.build/Objects-normal/arm64/PluginJS.d",

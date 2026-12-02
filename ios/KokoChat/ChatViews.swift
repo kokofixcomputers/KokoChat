@@ -375,6 +375,7 @@ struct MessageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.citeSources, message.sources)
         .contextMenu {
             Button { UIPasteboard.general.string = message.plainText } label: { Label("Copy", systemImage: "doc.on.doc") }
             Button { store.fork(chatId: chatId, upTo: message.id) } label: { Label("Fork from here", systemImage: "arrow.triangle.branch") }

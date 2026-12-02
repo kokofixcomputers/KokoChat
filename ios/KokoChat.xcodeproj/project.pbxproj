@@ -145,6 +145,7 @@
 		F4A7976619B37B91099998A6 /* gpt-4o-mini-transcribe.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3F3E2877ACE972C5C0D2C366 /* gpt-4o-mini-transcribe.webp */; };
 		F51BE9F3C239955E671EE55F /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9F0B579DB8270CF69EED73 /* Store.swift */; };
 		F663CBDCB7B683DD2CD7C581 /* gpt-4.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9FF1135C100BDEEEBB33AF01 /* gpt-4.webp */; };
+		F781A94707D6320A8932B375 /* OneMinAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89485438D0074CE5ECCAB9E9 /* OneMinAuth.swift */; };
 		FAE35AF2783D4B854767F100 /* claude-opus-4-6.webp in Resources */ = {isa = PBXBuildFile; fileRef = 85C431E57FB6AB15E3CF4E68 /* claude-opus-4-6.webp */; };
 		FD2A68EF606E6E1BDDEFE05A /* gpt-4o-mini-audio-preview.webp in Resources */ = {isa = PBXBuildFile; fileRef = 39429F7F0A87D2ACBA7132F6 /* gpt-4o-mini-audio-preview.webp */; };
 		FE67C4924DAFA99951791528 /* gemini-3.1-pro-preview.webp in Resources */ = {isa = PBXBuildFile; fileRef = 24EA934C0154B5E20A023331 /* gemini-3.1-pro-preview.webp */; };
@@ -226,6 +227,7 @@
 		856770C4ABBD4F3849EF6B35 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		85C431E57FB6AB15E3CF4E68 /* claude-opus-4-6.webp */ = {isa = PBXFileReference; path = "claude-opus-4-6.webp"; sourceTree = "<group>"; };
 		86040EFBD0C3074851297C0C /* o4-mini.webp */ = {isa = PBXFileReference; path = "o4-mini.webp"; sourceTree = "<group>"; };
+		89485438D0074CE5ECCAB9E9 /* OneMinAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneMinAuth.swift; sourceTree = "<group>"; };
 		8BB01AF3F81B39D1643ACEC8 /* gpt-5.2-pro.webp */ = {isa = PBXFileReference; path = "gpt-5.2-pro.webp"; sourceTree = "<group>"; };
 		8D21929EC3030CCD75D09CEF /* gpt-oss-20b.webp */ = {isa = PBXFileReference; path = "gpt-oss-20b.webp"; sourceTree = "<group>"; };
 		8D87C51865D2B41E75556F8D /* text-embedding-3-large.webp */ = {isa = PBXFileReference; path = "text-embedding-3-large.webp"; sourceTree = "<group>"; };
@@ -323,6 +325,7 @@
 				856770C4ABBD4F3849EF6B35 /* Info.plist */,
 				2AC6AA75A9AC6F2A159B5FDC /* Markdown.swift */,
 				AC5FF86C0B9A33815B411734 /* Models.swift */,
+				89485438D0074CE5ECCAB9E9 /* OneMinAuth.swift */,
 				E9530CA63D41E9CEC6266117 /* PluginJS.swift */,
 				AF10760BD9A6ECD2148B9129 /* Plugins.swift */,
 				9553C9200CBD17A4123C3C09 /* PluginViews.swift */,
@@ -672,6 +675,7 @@
 				1D6DEEC28740CAFF532AB310 /* Engine.swift in Sources */,
 				7D06903BC99B610E8061E428 /* Markdown.swift in Sources */,
 				86D8C86984810702733E6F6B /* Models.swift in Sources */,
+				F781A94707D6320A8932B375 /* OneMinAuth.swift in Sources */,
 				31487636D27B2166563A188A /* PluginJS.swift in Sources */,
 				520038CBA460AB4C264212E8 /* PluginViews.swift in Sources */,
 				E823199A3102F3E2075C701E /* Plugins.swift in Sources */,

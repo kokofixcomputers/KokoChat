@@ -221,6 +221,7 @@ struct ProviderEditor: View {
     @State private var key = ""
     @State private var status: String?
     @State private var loading = false
+    @State private var signing = false
     @State private var search = ""
 
     var idx: Int? { store.providers.firstIndex { $0.id == providerId } }
@@ -230,6 +231,22 @@ struct ProviderEditor: View {
             let preset = presetOf(store.providers[i].preset)
             Form {
                 Section("Connection") {
+                    if preset.id == "1minrelay" {
+                        Button {
+                            Task {
+                                signing = true; status = nil
+                                do {
+                                    let k = try await OneMinAuth.shared.signIn()
+                                    key = k; store.providers[i].apiKey = k
+                                    let list = try await fetchModels(store.providers[i])
+                                    store.providers[i].models = list; store.touchState()
+                                    if store.settings.providerId == nil || store.settings.model == nil { store.settings.providerId = store.providers[i].id; store.settings.model = list.first?.id; store.saveSettings() }
+                                    status = "Signed in. Found \(list.count) models"
+                                } catch { status = error.localizedDescription }
+                                signing = false
+                            }
+                        } label: { HStack { Label("Sign in with 1minRelay", systemImage: "person.crop.circle.badge.checkmark").fontWeight(.semibold); Spacer(); if signing { ProgressView() } } }.disabled(signing)
+                    }
                     TextField("Name", text: Binding(get: { store.providers[i].name }, set: { store.providers[i].name = $0; store.touchState() }))
                     if preset.account {
                         TextField("Cloudflare account ID", text: Binding(get: { store.providers[i].accountId ?? "" }, set: { store.providers[i].accountId = $0; store.touchState() })).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -263,7 +280,7 @@ struct ProviderEditor: View {
                             loading = false
                         }
                     } label: { HStack { Label("Fetch models", systemImage: "arrow.triangle.2.circlepath"); Spacer(); if loading { ProgressView() } } }
-                    if let status { Text(status).font(.footnote).foregroundStyle(status.hasPrefix("Found") ? .green : .red) }
+                    if let status { Text(status).font(.footnote).foregroundStyle(status.hasPrefix("Found") || status.hasPrefix("Signed") ? .green : .red) }
                     Toggle("Always send reasoning options", isOn: Binding(get: { store.providers[i].forceReasoning ?? false }, set: { store.providers[i].forceReasoning = $0; store.touchState() }))
                 }
                 Section("\(store.providers[i].models.count) models") {

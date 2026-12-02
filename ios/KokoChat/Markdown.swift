@@ -114,7 +114,10 @@ enum MDParser {
 
 // MARK: - Inline text
 
-func inlineText(_ s: String, size: CGFloat = 16) -> Text {
+private struct CiteKey: EnvironmentKey { static let defaultValue: [Source] = [] }
+extension EnvironmentValues { var citeSources: [Source] { get { self[CiteKey.self] } set { self[CiteKey.self] = newValue } } }
+
+func inlineText(_ s: String, size: CGFloat = 16, sources: [Source] = []) -> Text {
     var opts = AttributedString.MarkdownParsingOptions()
     opts.interpretedSyntax = .inlineOnlyPreservingWhitespace
     opts.failurePolicy = .returnPartiallyParsedIfPossible
@@ -125,12 +128,31 @@ func inlineText(_ s: String, size: CGFloat = 16) -> Text {
             a[run.range].backgroundColor = Color.secondary.opacity(0.18)
         }
     }
+    // [1] [2][3] citations from web search become small linked badges
+    let plain = String(a.characters)
+    if let rx = try? NSRegularExpression(pattern: #"\[(\d{1,3})\]"#) {
+        let ms = rx.matches(in: plain, range: NSRange(plain.startIndex..., in: plain))
+        for m in ms.reversed() {
+            guard let r = Range(m.range, in: plain), let nr = Range(m.range(at: 1), in: plain), let n = Int(plain[nr]) else { continue }
+            let lo = a.characters.index(a.startIndex, offsetBy: plain.distance(from: plain.startIndex, to: r.lowerBound))
+            let hi = a.characters.index(lo, offsetBy: plain.distance(from: r.lowerBound, to: r.upperBound))
+            if a[lo..<hi].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }) { continue }
+            var badge = AttributedString(" \(n) ")
+            badge.font = .system(size: size * 0.68, weight: .bold)
+            badge.foregroundColor = Color.accentColor
+            badge.backgroundColor = Color.accentColor.opacity(0.14)
+            badge.baselineOffset = size * 0.28
+            if let src = sources.first(where: { $0.n == n }), let u = URL(string: src.url) { badge.link = u }
+            a.replaceSubrange(lo..<hi, with: badge)
+        }
+    }
     return Text(a)
 }
 
 // MARK: - Views
 
 struct MarkdownView: View {
+    @Environment(\.citeSources) private var sources
     let text: String
     var size: CGFloat = 16
     var body: some View {
@@ -139,10 +161,10 @@ struct MarkdownView: View {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in
                 switch b {
                 case .heading(let l, let t):
-                    inlineText(t, size: size).font(.system(size: size * [1.5, 1.35, 1.2, 1.1, 1.05, 1.0][min(l, 6) - 1], weight: .semibold))
+                    inlineText(t, size: size, sources: sources).font(.system(size: size * [1.5, 1.35, 1.2, 1.1, 1.05, 1.0][min(l, 6) - 1], weight: .semibold))
                         .padding(.top, l <= 2 ? 6 : 2)
                 case .para(let t):
-                    inlineText(t, size: size).font(.system(size: size)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    inlineText(t, size: size, sources: sources).font(.system(size: size)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                 case .code(let lang, let code):
                     CodeBlockView(lang: lang, code: code)
                 case .list(let items):
@@ -150,7 +172,7 @@ struct MarkdownView: View {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(it.1).foregroundStyle(.secondary).font(.system(size: size)).frame(minWidth: 18, alignment: .trailing)
-                                inlineText(it.2, size: size).font(.system(size: size)).fixedSize(horizontal: false, vertical: true)
+                                inlineText(it.2, size: size, sources: sources).font(.system(size: size)).fixedSize(horizontal: false, vertical: true)
                             }.padding(.leading, CGFloat(it.0) * 18)
                         }
                     }
@@ -175,6 +197,7 @@ struct MarkdownView: View {
 }
 
 struct TableView: View {
+    @Environment(\.citeSources) private var sources
     let rows: [[String]]
     let size: CGFloat
     var body: some View {
@@ -183,7 +206,7 @@ struct TableView: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { ri, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                            inlineText(cell, size: size).font(.system(size: size * 0.92, weight: ri == 0 ? .semibold : .regular))
+                            inlineText(cell, size: size, sources: sources).font(.system(size: size * 0.92, weight: ri == 0 ? .semibold : .regular))
                                 .padding(.horizontal, 10).padding(.vertical, 7)
                                 .frame(minWidth: 70, maxWidth: 260, alignment: .leading)
                                 .background(ri == 0 ? Color.secondary.opacity(0.14) : Color.clear)

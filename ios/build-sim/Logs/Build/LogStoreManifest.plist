@@ -48,6 +48,48 @@
 			<key>uniqueIdentifier</key>
 			<string>334FD785-94BE-4330-AA6A-866311D6EAA1</string>
 		</dict>
+		<key>3D8730B7-149F-4580-A0DF-6EFFD9CBC104</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>3D8730B7-149F-4580-A0DF-6EFFD9CBC104.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>S</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>0</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>KokoChat project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>KokoChat</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>timeStartedRecording</key>
+			<real>817926826.62010098</real>
+			<key>timeStoppedRecording</key>
+			<real>817926832.10423505</real>
+			<key>title</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>uniqueIdentifier</key>
+			<string>3D8730B7-149F-4580-A0DF-6EFFD9CBC104</string>
+		</dict>
 		<key>449908A1-33CC-4A7F-B73B-6DB29C1C9EB3</key>
 		<dict>
 			<key>className</key>
