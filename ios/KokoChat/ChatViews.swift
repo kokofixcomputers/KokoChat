@@ -14,12 +14,12 @@ struct KokoChatApp: App {
                 .environment(store)
                 .tint(accentColor(store.settings))
                 .preferredColorScheme(store.settings.theme == "light" ? .light : store.settings.theme == "dark" ? .dark : nil)
-                .onChange(of: phase) { _, p in if p != .active { store.flush() } }
+                .onChange(of: phase) { _, p in if p != .active { store.flush() } else { store.syncer.schedule(0.4) } }
         }
     }
 }
 
-func accentColor(_ s: Settings) -> Color { color(hex: ACCENTS.first { $0.0 == s.accent }?.1 ?? "10a37f") }
+@MainActor func accentColor(_ s: Settings) -> Color { ThemeOverrides.shared.color("accent") ?? color(hex: ACCENTS.first { $0.0 == s.accent }?.1 ?? "10a37f") }
 func bodyFont(_ s: Settings, _ size: CGFloat) -> Font {
     let d: Font.Design = s.fontDesign == "serif" ? .serif : s.fontDesign == "mono" ? .monospaced : s.fontDesign == "rounded" ? .rounded : .default
     return .system(size: size * s.fontScale, design: d)
@@ -255,6 +255,7 @@ struct ChatView: View {
                     Button { showModels = true } label: { Label("Change model", systemImage: "cpu") }
                     Button { showInstructions = true } label: { Label("Chat instructions", systemImage: "text.badge.star") }
                     if let chat { ShareLink(item: store.exportMarkdown(chat)) { Label("Export as Markdown", systemImage: "square.and.arrow.up") } }
+                    if chat?.sandbox != nil { Button(role: .destructive) { store.deleteSandbox(chatId) } label: { Label("Delete sandbox", systemImage: "terminal") } }
                     Button { store.goHome() } label: { Label("New chat", systemImage: "square.and.pencil") }
                     Button(role: .destructive) { store.deleteChat(chatId) } label: { Label("Delete chat", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
@@ -351,7 +352,7 @@ struct MessageView: View {
                 switch b.type {
                 case "reasoning": ReasoningView(block: b, streaming: message.status == "streaming")
                 case "tool":
-                    if let a = message.artifacts.first(where: { $0.id == b.artifactId }), b.name == "create_artifact" || b.name == "generate_image" { ArtifactCard(artifact: a, open: openArtifact) }
+                    if let a = message.artifacts.first(where: { $0.id == b.artifactId }), ["create_artifact", "generate_image", "generate_video", "sandbox_artifact", "sandbox_expose_port"].contains(b.name) { ArtifactCard(artifact: a, open: openArtifact) }
                     else { ToolPill(block: b, artifact: nil, open: openArtifact) }
                 default: MarkdownView(text: b.text, size: 16 * store.settings.fontScale).font(bodyFont(store.settings, 16))
                 }
@@ -467,6 +468,12 @@ struct ToolPill: View {
         case "read_url": return running ? "Reading \(host)" : failed ? "Couldn't read \(host)" : "Read \(host)"
         case "create_artifact": return running ? "Creating \((args["title"] as? String) ?? "artifact")" : "Created \((args["title"] as? String) ?? "artifact")"
         case "generate_image": return running ? "Generating an image" : failed ? "Image failed" : "Generated an image"
+        case "generate_video": return running ? "Generating a video" : failed ? "Video failed" : "Generated a video"
+        case "sandbox_exec": return running ? "Running in the sandbox" : failed ? "Sandbox command failed" : "Ran in the sandbox"
+        case "sandbox_write_file": return running ? "Writing a file" : "Wrote a file"
+        case "sandbox_read_file": return running ? "Reading a file" : "Read a file"
+        case "sandbox_expose_port": return running ? "Publishing the app" : failed ? "Publish failed" : "Published the app"
+        case "sandbox_artifact": return running ? "Opening a file" : "Opened a file"
         case "memory_save": return running ? "Saving to memory" : "Saved to memory"
         case "memory_forget": return "Removed a memory"
         case "memory_search": return "Searched memory"
@@ -534,6 +541,8 @@ struct ArtifactCard: View {
     var icon: String {
         switch artifact.kind {
         case "image": return "photo"
+        case "video": return "film"
+        case "app": return "play.rectangle"
         case "diagram": return "point.3.connected.trianglepath.dotted"
         case "html": return "globe"
         case "svg": return "scribble"
@@ -564,15 +573,38 @@ struct ArtifactCard: View {
     }
 }
 
+/// Site icons are fetched once and kept, so they show up everywhere (pill and list) without re-downloading.
+@MainActor
+enum FaviconCache {
+    static var images: [String: UIImage] = [:]
+    static var loading: [String: Task<UIImage?, Never>] = [:]
+    static func image(_ domain: String) async -> UIImage? {
+        if let i = images[domain] { return i }
+        if let t = loading[domain] { return await t.value }
+        let t = Task<UIImage?, Never> {
+            guard let u = URL(string: "https://www.google.com/s2/favicons?domain=\(domain)&sz=64"), let (d, _) = try? await URLSession.shared.data(from: u), let i = UIImage(data: d) else { return nil }
+            return i
+        }
+        loading[domain] = t
+        let i = await t.value
+        loading[domain] = nil
+        if let i { images[domain] = i }
+        return i
+    }
+}
+
 struct Favicon: View {
     let domain: String
     var size: CGFloat = 18
+    @State private var img: UIImage?
     var body: some View {
-        AsyncImage(url: URL(string: "https://www.google.com/s2/favicons?domain=\(domain)&sz=64")) { ph in
-            if let i = ph.image { i.resizable().scaledToFit() } else { Image(systemName: "globe").resizable().scaledToFit().padding(size * 0.15).foregroundStyle(Theme.muted) }
+        Group {
+            if let img { Image(uiImage: img).resizable().scaledToFit() }
+            else { Image(systemName: "globe").resizable().scaledToFit().padding(size * 0.15).foregroundStyle(Theme.muted) }
         }
         .frame(width: size, height: size).background(Theme.surface, in: Circle()).clipShape(Circle())
         .overlay(Circle().stroke(Theme.line))
+        .task(id: domain) { img = FaviconCache.images[domain]; if img == nil { img = await FaviconCache.image(domain) } }
     }
 }
 
@@ -634,6 +666,7 @@ struct ComposerView: View {
     @State private var showPhotos = false
     @State private var showFiles = false
     @State private var showCamera = false
+    @State private var showMore = false
     @State private var dictation = Dictation()
     @State private var cmd: CmdState?
     @FocusState private var focused: Bool
@@ -671,7 +704,8 @@ struct ComposerView: View {
                 if cmd != nil { CommandPanel(state: Binding(get: { cmd ?? CmdState(prompt: Prompt(name: "", slash: "", text: "")) }, set: { cmd = $0 }), onClose: { cmd = nil }).padding(.horizontal, 8).padding(.top, 8) }
                 TextField(cmd == nil ? "Message" : "Add your text…", text: $text, axis: .vertical).lineLimit(1...8).focused($focused)
                     .padding(.horizontal, 14).padding(.top, 12)
-                HStack(spacing: 6) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
                     Menu {
                         Button { showPhotos = true } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
                         if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
@@ -693,6 +727,24 @@ struct ComposerView: View {
                     } else {
                         Button { submit() } label: { Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(canSend ? Color.white : Theme.faint).frame(width: 34, height: 34).background(canSend ? Color.accentColor : Theme.surface2, in: Circle()) }.disabled(!canSend)
                     }
+                    }
+                    HStack(spacing: 6) {
+                    Menu {
+                        Button { showPhotos = true } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
+                        Button { showFiles = true } label: { Label("Files (text, code, PDF)", systemImage: "doc") }
+                        ForEach(store.host.panels) { p in Button { store.host.openPanel(p.pid, p.id) } label: { Label(p.title, systemImage: "puzzlepiece.extension") } }
+                    } label: { chip("plus", nil, false) }
+                        Button { showMore = true } label: { chip("ellipsis", nil, store.settings.searchEnabled || store.settings.effort != .auto) }.buttonStyle(.plain)
+                    Spacer()
+                    PluginSlot(slot: "composer.status", key: "composer.status:\(chatId ?? "home")", wrap: false, data: { ["text": text] }, sig: text)
+                    Button { dictation.toggle { text = $0 } } label: { Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic").font(.system(size: dictation.listening ? 26 : 19)).foregroundStyle(dictation.listening ? .red : .secondary).frame(width: 34, height: 34) }
+                    if running {
+                        Button { if let chatId { store.stop(chatId) } } label: { Image(systemName: "stop.fill").font(.system(size: 13)).foregroundStyle(Theme.bg).frame(width: 34, height: 34).background(Theme.fg, in: Circle()) }
+                    } else {
+                        Button { submit() } label: { Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(canSend ? Color.white : Theme.faint).frame(width: 34, height: 34).background(canSend ? Color.accentColor : Theme.surface2, in: Circle()) }.disabled(!canSend)
+                    }
+                    }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
@@ -700,6 +752,23 @@ struct ComposerView: View {
             .padding(.horizontal, 10).padding(.vertical, 8)
         }
         .background(Theme.bg)
+        .sheet(isPresented: $showMore) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Chat options").font(.headline)
+                Toggle(isOn: Binding(get: { store.settings.searchEnabled }, set: { store.settings.searchEnabled = $0; store.saveSettings() })) { Label("Web search", systemImage: "globe") }
+                HStack {
+                    Label("Reasoning", systemImage: "brain")
+                    Spacer()
+                    Picker("Reasoning effort", selection: Binding(get: { store.settings.effort }, set: { store.settings.effort = $0; store.saveSettings() })) {
+                        ForEach(Effort.allCases) { Text($0.label).tag($0) }
+                    }.pickerStyle(.menu)
+                }
+                PluginSlot(slot: "composer.toolbar", key: "composer.toolbar.menu:\(chatId ?? "home")", data: { ["text": text] }, sig: text)
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            .presentationDetents([.medium, .large])
+        }
         .onReceive(NotificationCenter.default.publisher(for: .kokoInsert)) { n in if let s = n.object as? String { text = s; focused = true } }
         .onChange(of: text) { _, t in store.host.setDraft(t) }
         .onChange(of: text) { _, t in

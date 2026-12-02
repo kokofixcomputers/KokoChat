@@ -165,6 +165,16 @@ struct Artifact: Codable, Identifiable, Hashable {
     var version: Int = 1
 }
 
+struct ChatSandbox: Codable, Hashable {
+    var vmId: String
+    var slug: String
+    var createdAt: Double = nowTs()
+    var info: String?
+    var home: String?
+    var urls: [SandboxURL] = []
+}
+struct SandboxURL: Codable, Hashable { var port: Int; var url: String }
+
 struct Message: Codable, Identifiable, Hashable {
     var id: String = uid()
     var role: String            // user | assistant
@@ -203,6 +213,8 @@ struct Chat: Codable, Identifiable, Hashable {
     var system: String?
     var projectId: String?
     var forkedFrom: String?
+    var sandbox: ChatSandbox?
+    var deleted: [String]?
 }
 
 struct Project: Codable, Identifiable, Hashable {
@@ -293,7 +305,24 @@ struct Settings: Codable {
     var ttsRate = 0.5
     var advanced = AdvancedSettings()
     var onboarded = false
+    var videoEnabled = false
+    var videoProviderId: String?
+    var videoModel = "sora-2"
+    var videoAspect = "auto"
+    var videoSeconds = 8
+    var videoResolution = "720p"
+    var sandboxEnabled = false
+    var sandboxIdleMinutes = 10
+    var sandboxTtlHours = 0
+    var sandboxSnapshot = ""
+    var sandboxSleep = true
+    var mcpServers: [McpServer] = []
+    var priceOverrides: [String: [Double]] = [:]
 
+    var sandboxKey: String {
+        get { Keychain.get("freestyle") }
+        set { Keychain.set(newValue, "freestyle") }
+    }
     var tavilyKey: String {
         get { Keychain.get("tavily") }
         set { Keychain.set(newValue, "tavily") }

@@ -39,11 +39,12 @@ enum ArtifactHTML {
 }
 
 struct ArtifactSheet: View {
+    @Environment(Store.self) private var store
     let artifact: Artifact
     @Environment(\.dismiss) private var dismiss
     @State private var source = false
 
-    var canPreview: Bool { ["html", "svg", "diagram", "markdown", "image"].contains(artifact.kind) }
+    var canPreview: Bool { ["html", "svg", "diagram", "markdown", "image", "video", "app"].contains(artifact.kind) }
 
     var body: some View {
         NavigationStack {
@@ -57,6 +58,8 @@ struct ArtifactSheet: View {
                     case "html": HTMLView(html: artifact.content)
                     case "svg": HTMLView(html: ArtifactHTML.svg(artifact.content))
                     case "diagram": HTMLView(html: ArtifactHTML.mermaid(artifact.content))
+                    case "video": VideoArtifactView(artifact: artifact)
+                    case "app": URLWebView(url: artifact.content)
                     case "markdown": ScrollView { MarkdownView(text: artifact.content).padding() }
                     case "image":
                         if let d = Data(base64Encoded: artifact.content), let img = UIImage(data: d) {
@@ -71,11 +74,13 @@ struct ArtifactSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if canPreview && artifact.kind != "image" {
+                    if canPreview && !["image", "video", "app"].contains(artifact.kind) {
                         Button { source.toggle() } label: { Image(systemName: source ? "eye" : "chevron.left.forwardslash.chevron.right") }
                     }
                     if artifact.kind == "image", let d = Data(base64Encoded: artifact.content), let img = UIImage(data: d) {
                         ShareLink(item: Image(uiImage: img), preview: SharePreview(artifact.title, image: Image(uiImage: img)))
+                    } else if artifact.kind == "video" {
+                        ShareLink(item: store.videoFile(artifact.content))
                     } else {
                         ShareLink(item: artifact.content)
                     }
@@ -207,4 +212,15 @@ enum FileText {
         if let d = try? Data(contentsOf: url), d.count < 5_000_000, let s = String(data: d, encoding: .utf8) { return (s, "text/plain") }
         return nil
     }
+}
+
+struct URLWebView: UIViewRepresentable {
+    let url: String
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration(); cfg.allowsInlineMediaPlayback = true
+        let w = WKWebView(frame: .zero, configuration: cfg)
+        if let u = URL(string: url) { w.load(URLRequest(url: u)) }
+        return w
+    }
+    func updateUIView(_ w: WKWebView, context: Context) {}
 }

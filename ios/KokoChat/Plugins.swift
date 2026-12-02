@@ -296,6 +296,7 @@ final class PluginHost: NSObject {
 
     private func deactivate(_ id: String) {
         activeSources[id] = nil
+        ThemeOverrides.shared.clear(id)
         eval("__k.deactivate(\(lit(id)))")
     }
 
@@ -440,6 +441,7 @@ final class PluginHost: NSObject {
             guard let vid = d["vid"] as? String else { return }
             let tree = (d["tree"] as? [Any] ?? []).enumerated().map { VNode($1, $0) }
             views[vid] = VView(vid: vid, key: d["key"] as? String ?? vid, slot: d["slot"] as? String ?? "", mid: d["mid"] as? String ?? "", pid: d["pid"] as? String ?? "", tree: tree)
+        case "css": ThemeOverrides.shared.set(plugin: d["id"] as? String ?? "", name: d["name"] as? String ?? "", value: d["value"] as? String)
         case "gone": views[d["vid"] as? String ?? ""] = nil
         case "error":
             let id = d["id"] as? String ?? ""

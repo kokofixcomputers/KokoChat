@@ -133,6 +133,8 @@ struct SettingsView: View {
                 }
                 Section("Tools") {
                     NavigationLink { ToolsView() } label: { Label("Web search, artifacts, images", systemImage: "wrench.and.screwdriver") }
+                    NavigationLink { SyncView() } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath.icloud").badge(store.syncer.signedIn ? "On" : "") }
+                    NavigationLink { McpView() } label: { Label("MCP servers", systemImage: "server.rack").badge(store.settings.mcpServers.count) }
                     NavigationLink { PluginsView() } label: { Label("Plugins", systemImage: "puzzlepiece.extension").badge(store.plugins.count) }
                     NavigationLink { MemoryView() } label: { Label("Memory", systemImage: "brain.head.profile").badge(store.memories.count) }
                     NavigationLink { PromptsView() } label: { Label("Prompts & slash commands", systemImage: "slash.circle").badge(store.prompts.count) }
@@ -329,6 +331,7 @@ struct SystemPromptView: View {
 struct ToolsView: View {
     @Environment(Store.self) private var store
     @State private var tavily = ""
+    @State private var freestyle = ""
     var body: some View {
         @Bindable var store = store
         Form {
@@ -350,9 +353,29 @@ struct ToolsView: View {
                 }
                 TextField("Model", text: $store.settings.imageModel).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
+            Section(header: Text("Video generation"), footer: Text("The AI can make short clips. Gemini models (gemini-omni-…) reply directly; Sora-style /videos APIs are polled until done. Clips take minutes.")) {
+                Toggle("Enable video generation", isOn: $store.settings.videoEnabled)
+                Picker("Provider", selection: Binding(get: { store.settings.videoProviderId ?? "" }, set: { store.settings.videoProviderId = $0.isEmpty ? nil : $0 })) {
+                    Text("Automatic").tag("")
+                    ForEach(store.providers) { Text($0.name).tag($0.id) }
+                }
+                TextField("Model", text: $store.settings.videoModel).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Picker("Shape", selection: $store.settings.videoAspect) { Text("Let the AI choose").tag("auto"); Text("Landscape").tag("landscape"); Text("Portrait").tag("portrait") }
+                Stepper("Length: \(store.settings.videoSeconds)s", value: $store.settings.videoSeconds, in: 3...15)
+                Picker("Resolution (Gemini)", selection: $store.settings.videoResolution) { Text("720p").tag("720p"); Text("1080p").tag("1080p") }
+            }
+            Section(header: Text("Sandbox"), footer: Text("Gives the AI its own Linux computer per chat (Freestyle, freestyle.sh): run code, install packages, build and publish small apps. Create an API key at freestyle.sh.")) {
+                Toggle("Enable sandbox", isOn: $store.settings.sandboxEnabled)
+                SecureField("Freestyle API key", text: $freestyle).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of: freestyle) { _, v in store.settings.sandboxKey = v }
+                Link("Get a Freestyle key", destination: URL(string: "https://www.freestyle.sh")!)
+                Toggle("Pause after each reply", isOn: $store.settings.sandboxSleep)
+                Stepper("Idle shutdown: \(store.settings.sandboxIdleMinutes) min", value: $store.settings.sandboxIdleMinutes, in: 0...240, step: 5)
+                Stepper("Delete after: \(store.settings.sandboxTtlHours == 0 ? "never" : "\(store.settings.sandboxTtlHours) h")", value: $store.settings.sandboxTtlHours, in: 0...720, step: 6)
+                TextField("Snapshot ID (optional)", text: $store.settings.sandboxSnapshot).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
         }
         .navigationTitle("Tools")
-        .onAppear { tavily = store.settings.tavilyKey }
+        .onAppear { tavily = store.settings.tavilyKey; freestyle = store.settings.sandboxKey }
         .onDisappear { store.saveSettings() }
     }
 }
@@ -541,33 +564,71 @@ struct AppearanceView: View {
 
 // MARK: - Usage
 
-struct UsageView: View {
+
+// MARK: - Sync
+
+struct SyncView: View {
     @Environment(Store.self) private var store
+    @State private var url = ""
+    @State private var email = ""
+    @State private var code = ""
+    @State private var sent = false
+    @State private var busy = false
+    @State private var error: String?
+    @State private var pass = ""
+    @State private var confirmDelete = false
+
     var body: some View {
-        let byModel = Dictionary(grouping: store.usage, by: { "\($0.provider) · \($0.model)" })
-            .map { (k, v) in (k, v.reduce(0) { $0 + $1.tokensIn }, v.reduce(0) { $0 + $1.tokensOut }, v.reduce(0) { $0 + $1.requests }) }
-            .sorted { $0.1 + $0.2 > $1.1 + $1.2 }
-        let day = Date().addingTimeInterval(-86400).timeIntervalSince1970
-        let week = Date().addingTimeInterval(-7 * 86400).timeIntervalSince1970
-        List {
-            Section("Totals") {
-                row("Last 24 hours", sum(day)); row("Last 7 days", sum(week)); row("All time", sum(0))
-                LabeledContent("Requests", value: "\(store.usage.reduce(0) { $0 + $1.requests })")
-            }
-            Section("By model") {
-                ForEach(byModel, id: \.0) { m in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m.0).font(.subheadline).lineLimit(1)
-                        Text("\(m.1.formatted()) in · \(m.2.formatted()) out · \(m.3) requests").font(.caption).foregroundStyle(.secondary)
+        let s = store.syncer
+        Form {
+            if !s.signedIn {
+                Section("Sign in") {
+                    TextField("Sync server", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled()
+                    if sent {
+                        TextField("Code from your email", text: $code).keyboardType(.numberPad)
+                        Button { run { try await s.verify(url: url, email: email, code: code) } } label: { Text(busy ? "Checking…" : "Sign in") }.disabled(code.isEmpty || busy)
                     }
+                    Button { run { try await s.requestCode(url: url, email: email); sent = true } } label: { Text(sent ? "Send a new code" : "Email me a code") }.disabled(email.isEmpty || busy)
+                    if let error { Text(error).font(.footnote).foregroundStyle(.red) }
                 }
-                if byModel.isEmpty { Text("Nothing yet").foregroundStyle(.secondary) }
+                Section { Text("Uses the same account and server as the website, so your chats, providers, MCP servers, memories and settings show up on both.").font(.footnote).foregroundStyle(.secondary) }
+            } else {
+                Section("Account") {
+                    LabeledContent("Signed in", value: s.cfg.email)
+                    LabeledContent("Status", value: s.phase == "syncing" ? "Syncing…" : s.phase == "error" ? "Error" : "Up to date")
+                    if let m = s.message { Text(m).font(.footnote).foregroundStyle(.red) }
+                    if let t = s.cfg.lastSyncAt { LabeledContent("Last sync", value: Date(timeIntervalSince1970: t).formatted(.relative(presentation: .named))) }
+                    if let u = s.cfg.used, let q = s.cfg.quota, q > 0 {
+                        LabeledContent("Cloud space", value: "\(ByteCountFormatter.string(fromByteCount: Int64(u), countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: Int64(q), countStyle: .file))")
+                    }
+                    Button("Sync now") { Task { await s.syncNow(); error = nil } }.disabled(s.phase == "syncing")
+                    Toggle("Sync automatically", isOn: Binding(get: { s.cfg.auto }, set: { s.cfg.auto = $0; s.saveCfg() }))
+                }
+                Section {
+                    SecureField("Passphrase (optional)", text: $pass)
+                    Button("Save passphrase") { s.cfg.passphrase = pass; s.passphraseChanged() }
+                } header: { Text("End-to-end encryption") } footer: {
+                    Text("Same passphrase as on the web. With one set, everything is encrypted on this device before upload.")
+                }
+                Section {
+                    Button("Sign out", role: .destructive) { Task { await s.signOut() } }
+                    Button("Delete my cloud data", role: .destructive) { confirmDelete = true }
+                }
             }
-            Section(footer: Text("Token counts come from the provider; where it doesn't report them they're estimated.")) {
-                Button("Reset usage", role: .destructive) { store.usage = []; store.touchState() }
-            }
-        }.navigationTitle("Usage")
+        }
+        .navigationTitle("Sync")
+        .onAppear { url = s.cfg.url; email = s.cfg.email; pass = s.cfg.passphrase }
+        .confirmationDialog("Delete everything stored in the cloud and sign out? Data on your devices stays.", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete cloud data", role: .destructive) { run { try await s.deleteCloudData() } }
+        }
     }
-    func sum(_ since: Double) -> (Int, Int) { store.usage.filter { $0.at >= since }.reduce((0, 0)) { ($0.0 + $1.tokensIn, $0.1 + $1.tokensOut) } }
-    func row(_ t: String, _ v: (Int, Int)) -> some View { LabeledContent(t, value: "\(v.0.formatted()) in · \(v.1.formatted()) out") }
+
+    private func run(_ f: @escaping () async throws -> Void) {
+        busy = true; error = nil
+        Task {
+            do { try await f() } catch { self.error = (error as? SyncError)?.message ?? error.localizedDescription }
+            busy = false
+        }
+    }
 }

@@ -6,7 +6,7 @@ export type Aspect = 'auto' | 'square' | 'landscape' | 'portrait'
 
 /** Popular image models. The first group works with an OpenAI provider, then Google, xAI and Alibaba. */
 export const IMAGE_MODEL_SUGGESTIONS = [
-  'gpt-image-1', 'gpt-image-1.5', 'gpt-image-2', 'gpt-image-1-mini', 'dall-e-3',
+  'gpt-image-1', 'gpt-image-1.5', 'gpt-image-2', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst','gpt-image-1-mini', 'dall-e-3',
   'gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image',
   'grok-imagine-image', 'grok-imagine-image-2.0',
   'qwen-image-2.0', 'qwen-image-2.0-pro', 'qwen-image-3.0', 'qwen-image-3.0-pro',

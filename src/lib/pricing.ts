@@ -121,7 +121,9 @@ export const fmtTokens = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` :
 // Per image, USD, 1K output (OpenAI, xAI, Google and Alibaba docs, 2026-11-24). Where a provider reports real usage or cost we use that instead.
 interface ImagePrice { perImage?: number; /** 2K price */ perImage2k?: number; /** low / medium / high estimate for token-billed models */ est?: [number, number, number]; /** token prices per 1M: text in, image in, image out */ tokens?: [number, number, number] }
 const IMG: Record<string, ImagePrice> = {
-  'gpt-image-2': { tokens: [5, 8, 30], est: [0.011, 0.042, 0.167] }, 'gpt-image-1.5': { tokens: [5, 8, 32], est: [0.011, 0.042, 0.167] }, 'chatgpt-image-latest': { tokens: [5, 8, 32], est: [0.011, 0.042, 0.167] },
+  'gpt-image-2': { tokens: [5, 8, 30], est: [0.011, 0.042, 0.167] }, 'gpt-image-2.5-flare': { tokens: [5, 8, 30], est: [0.011, 0.042, 0.167] }, 'gpt-image-2.5-sunburst': { tokens: [5, 8, 30], est: [0.011, 0.042, 0.167] },
+  'gpt-image-2.6-flare': { tokens: [5, 8, 30], est: [0.011, 0.042, 0.167] }, 'gpt-image-2.6-sunburst': { tokens: [5, 8, 30], est: [0.011, 0.042, 0.167] },
+  'gpt-image-1.5': { tokens: [5, 8, 32], est: [0.011, 0.042, 0.167] }, 'chatgpt-image-latest': { tokens: [5, 8, 32], est: [0.011, 0.042, 0.167] },
   'gpt-image-1-mini': { tokens: [2, 2.5, 8], est: [0.005, 0.011, 0.036] }, 'gpt-image-1': { tokens: [5, 10, 40], est: [0.011, 0.042, 0.167] },
   'dall-e-3': { est: [0.04, 0.04, 0.08] }, 'dall-e-2': { perImage: 0.02 },
   'grok-imagine-image-2.0': { perImage: 0.04 }, 'grok-imagine-image': { perImage: 0.02 },

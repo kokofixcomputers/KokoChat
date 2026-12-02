@@ -137,11 +137,11 @@ func inlineText(_ s: String, size: CGFloat = 16, sources: [Source] = []) -> Text
             let lo = a.characters.index(a.startIndex, offsetBy: plain.distance(from: plain.startIndex, to: r.lowerBound))
             let hi = a.characters.index(lo, offsetBy: plain.distance(from: r.lowerBound, to: r.upperBound))
             if a[lo..<hi].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }) { continue }
-            var badge = AttributedString(" \(n) ")
-            badge.font = .system(size: size * 0.68, weight: .bold)
+            // round circled digits: bigger tap targets, clearly separated, no merged square background
+            let glyph = (1...20).contains(n) ? String(UnicodeScalar(0x2460 + n - 1)!) : "(\(n))"
+            var badge = AttributedString("\u{2009}" + glyph + "\u{2009}")
+            badge.font = .system(size: size * 1.05, weight: .semibold)
             badge.foregroundColor = Color.accentColor
-            badge.backgroundColor = Color.accentColor.opacity(0.14)
-            badge.baselineOffset = size * 0.28
             if let src = sources.first(where: { $0.n == n }), let u = URL(string: src.url) { badge.link = u }
             a.replaceSubrange(lo..<hi, with: badge)
         }

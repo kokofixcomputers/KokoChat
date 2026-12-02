@@ -42,6 +42,7 @@ final class Store {
     var plugins: [PluginRecord] = []
     var pluginStorage: [String: [String: JSON]] = [:]
     @ObservationIgnored let host = PluginHost()
+    @ObservationIgnored let syncer = Syncer()
     private var pluginsDirty = false
     var running: Set<String> = []
     var tasks: [String: Task<Void, Never>] = [:]
@@ -51,7 +52,7 @@ final class Store {
     private var saveTask: Task<Void, Never>?
     private var stateDirty = false
 
-    init() { load(); host.store = self; host.reconcile() }
+    init() { load(); host.store = self; host.reconcile(); syncer.store = self; syncer.load() }
 
     // MARK: Persistence
 
@@ -81,6 +82,7 @@ final class Store {
     func touchPlugins() { pluginsDirty = true; scheduleSave() }
 
     private func scheduleSave() {
+        syncer.changed()
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 400_000_000)
@@ -208,6 +210,7 @@ final class Store {
     func deleteMessage(chatId: String, messageId: String) {
         guard let i = chatIndex(chatId) else { return }
         chats[i].messages.removeAll { $0.id == messageId }
+        chats[i].deleted = (chats[i].deleted ?? []) + [messageId]
         touch(chatId)
     }
 

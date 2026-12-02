@@ -58,3 +58,7 @@ public/*.map
 # iOS app
 ios/KokoChat.xcodeproj/xcuserdata
 ios/build
+
+# iOS build output
+/ios/build/
+/ios/build-sim/

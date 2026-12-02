@@ -216,8 +216,19 @@ function buildApi(id, L) {
     set: (k, v) => { L.storage[k] = clone(v); post({ t: 'store', id, key: k, value: clone(v) }) },
     remove: (k) => { delete L.storage[k]; post({ t: 'store', id, key: k, value: null, remove: true }) },
   }
-  // Styling the app from a plugin is a website feature; here the calls are accepted and have no visible effect.
-  const css = { getVariable: () => '', setVariable: () => {}, setVariables: () => {}, inject: () => () => {} }
+  // Theme variables (--bg --surface --surface-2 --line --fg --muted --faint --accent) recolour the native app; inject() has no DOM to style here.
+  const CSSDEF = { '--bg': '#f4f4f5', '--surface': '#ffffff', '--surface-2': '#f1f1f3', '--line': 'rgba(15,17,20,0.09)', '--fg': '#0d0d0f', '--muted': '#5f6368', '--faint': '#9a9ea5', '--accent': '#10a37f' }
+  const cssMine = {}
+  const css = {
+    getVariable: (name) => { const n = String(name).startsWith('--') ? String(name) : '--' + name; return cssMine[n] || CSSDEF[n] || '' },
+    setVariable: (name, value) => {
+      const n = String(name).startsWith('--') ? String(name) : '--' + name
+      cssMine[n] = String(value); post({ t: 'css', id, name: n, value: String(value) })
+      cleanup(() => { delete cssMine[n]; post({ t: 'css', id, name: n, value: null }) })
+    },
+    setVariables: (vars) => { for (const k of Object.keys(vars || {})) css.setVariable(k, vars[k]) },
+    inject: () => () => {},
+  }
 
   const mount = (slot, fn) => {
     if (SLOTS.indexOf(slot) < 0) throw new Error('Unknown slot "' + slot + '". Slots: ' + SLOTS.join(', '))

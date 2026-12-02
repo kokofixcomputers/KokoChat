@@ -1,10 +1,10 @@
 import Foundation
 import UIKit
 
-private func obj(_ props: [String: Any], _ required: [String] = []) -> [String: Any] {
+func obj(_ props: [String: Any], _ required: [String] = []) -> [String: Any] {
     ["type": "object", "properties": props, "required": required, "additionalProperties": false]
 }
-private func str(_ d: String) -> [String: Any] { ["type": "string", "description": d] }
+func str(_ d: String) -> [String: Any] { ["type": "string", "description": d] }
 
 enum Tools {
     static let webSearch = ToolSpec(name: "web_search", description: "Search the web for current information, news, facts, prices, docs, or anything you are unsure about. Returns numbered results; cite them inline as [n].", parameters: obj(["query": str("A concise, specific search query.")], ["query"]))
@@ -55,6 +55,8 @@ extension Store {
         if settings.artifactsEnabled {
             parts.append("You can use create_artifact for substantial standalone outputs (full web pages, apps, SVGs, long documents, larger code files, flowcharts via kind \"diagram\" in Mermaid syntax). Do NOT paste an artifact's content into your reply; after creating it, describe it briefly. For quick snippets and normal answers, reply inline instead.")
         }
+        if videoProvider != nil { parts.append("You can use generate_video to create short video clips. When the user asks for a video, enhance their request into a detailed prompt (subject and action over time, camera, setting, lighting, style, mood), then call generate_video with it. Generation takes a while; afterwards reply with at most one short sentence.") }
+        if sandboxAvailable { parts.append("You have a persistent Linux sandbox VM (tools: sandbox_exec, sandbox_write_file, sandbox_read_file, sandbox_expose_port, sandbox_artifact). Use it whenever running code would beat guessing: computing, data analysis, testing code, converting files, building and deploying small apps. Work step by step, read the output of every command, fix errors, and never claim something works until you have run it. Write source files with sandbox_write_file, run things with sandbox_exec, keep servers running in the background, publish a running server with sandbox_expose_port, and show finished results with sandbox_artifact. Files persist between calls and the VM sleeps between replies. Keep commands non-interactive (use -y flags), and keep your final reply short.") }
         if imageAvailable != nil { parts.append("You can use generate_image to create images. First enhance the request into a detailed prompt yourself, then call it. Afterwards reply with at most one short sentence.") }
         let mem = memoryBlock(query: query)
         if !mem.isEmpty { parts.append(mem) }
@@ -73,6 +75,9 @@ extension Store {
         if settings.artifactsEnabled { t.append(Tools.artifact) }
         if imageAvailable != nil { t.append(Tools.image) }
         if settings.memoryEnabled && settings.memoryAuto { t += [Tools.memorySave, Tools.memoryForget, Tools.memorySearch] }
+        if videoProvider != nil { t.append(VideoTool.spec) }
+        if sandboxAvailable { t += SandboxTools.all }
+        t += mcpToolSpecs()
         t += host.toolSpecs()
         return t
     }
@@ -227,6 +232,7 @@ extension Store {
                 if let m = chat(chatId)?.messages.first(where: { $0.id == msgId }) { host.emit("message:done", ["chatId": chatId, "message": ["id": m.id, "text": m.plainText, "model": m.model ?? "", "durationMs": m.durationMs ?? 0]]) }
                 Task { await generateTitle(chatId) }
             }
+            sleepAfterTurn(chatId)
         }
 
         guard let chat = chat(chatId) else { status = "error"; return }
@@ -329,7 +335,14 @@ extension Store {
                 let hits = memories.filter { $0.text.lowercased().contains(q) }.prefix(20)
                 output = hits.isEmpty ? "Nothing found." : hits.map { "- [\($0.id.prefix(8))] \($0.text)" }.joined(separator: "\n")
             default:
-                if host.isTool(call.name) { output = try await host.runTool(call.name, args: args, chatId: ctx.chatId) }
+                if call.name == "generate_video" { output = try await generateVideo(args, ctx: ctx, callId: call.id) }
+                else if call.name == "sandbox_exec" { output = try await sandboxExec(ctx.chatId, args) }
+                else if call.name == "sandbox_write_file" { output = try await sandboxWrite(ctx.chatId, args) }
+                else if call.name == "sandbox_read_file" { output = try await sandboxRead(ctx.chatId, args) }
+                else if call.name == "sandbox_expose_port" { output = try await sandboxExpose(ctx.chatId, args, ctx: ctx, callId: call.id) }
+                else if call.name == "sandbox_artifact" { output = try await sandboxArtifact(ctx.chatId, args, ctx: ctx, callId: call.id) }
+                else if let (srv, tool) = mcpBinding(call.name) { output = try await mcpCall(srv, tool, args) }
+                else if host.isTool(call.name) { output = try await host.runTool(call.name, args: args, chatId: ctx.chatId) }
                 else { output = "Error: unknown tool \(call.name)"; failed = true }
             }
         } catch {
