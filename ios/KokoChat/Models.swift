@@ -152,6 +152,9 @@ struct Block: Codable, Identifiable, Hashable {
     var artifactId: String?
     var sources: [Source]?
     var newCount: Int?
+    var phase: String?             // ask_user: "asking" while waiting for the user
+    var answers: [String: String]? // ask_user: question id -> answer
+    var skipped: Bool?
     var startedAt: Double = nowTs()
     var endedAt: Double?
 }

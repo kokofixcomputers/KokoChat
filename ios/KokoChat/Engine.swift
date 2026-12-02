@@ -245,11 +245,13 @@ extension Store {
                 let i = (tc["index"] as? Int) ?? 0
                 var cur = calls[i] ?? ToolCall(id: "", name: "", args: "")
                 if let id = tc["id"] as? String, !id.isEmpty { cur.id = id }
+                var argDelta = ""
                 if let f = tc["function"] as? [String: Any] {
                     if let n = f["name"] as? String { cur.name += n }
-                    if let a = f["arguments"] as? String { cur.args += a }
+                    if let a = f["arguments"] as? String { cur.args += a; argDelta = a }
                 }
                 calls[i] = cur
+                if !cur.name.isEmpty { self.liveTool(c, i, id: cur.id, name: cur.name, args: argDelta) }
             }
         }
         out.calls = calls.keys.sorted().map { var x = calls[$0]!; if x.id.isEmpty { x.id = "call_" + uid().prefix(12) }; return x }
@@ -297,9 +299,10 @@ extension Store {
                 if let item = o["item"] as? [String: Any], item["type"] as? String == "function_call" {
                     let i = (o["output_index"] as? Int) ?? calls.count
                     calls[i] = ToolCall(id: (item["call_id"] as? String) ?? (item["id"] as? String) ?? "call_" + uid().prefix(12), name: (item["name"] as? String) ?? "", args: "")
+                    self.liveTool(c, i, id: calls[i]!.id, name: calls[i]!.name)
                 }
             case "response.function_call_arguments.delta":
-                if let i = o["output_index"] as? Int, let d = o["delta"] as? String, calls[i] != nil { calls[i]!.args += d }
+                if let i = o["output_index"] as? Int, let d = o["delta"] as? String, calls[i] != nil { calls[i]!.args += d; self.liveTool(c, i, args: d) }
             case "response.output_item.done":
                 guard let item = o["item"] as? [String: Any] else { break }
                 let i = (o["output_index"] as? Int) ?? calls.count
@@ -353,7 +356,10 @@ extension Store {
                     out.tokensIn = ((u["input_tokens"] as? Int) ?? 0) + ((u["cache_read_input_tokens"] as? Int) ?? 0) + ((u["cache_creation_input_tokens"] as? Int) ?? 0)
                 }
             case "content_block_start":
-                if let i = o["index"] as? Int, let b = o["content_block"] as? [String: Any] { blocks[i] = b; partial[i] = "" }
+                if let i = o["index"] as? Int, let b = o["content_block"] as? [String: Any] {
+                    blocks[i] = b; partial[i] = ""
+                    if b["type"] as? String == "tool_use" { self.liveTool(c, i, id: (b["id"] as? String) ?? "", name: (b["name"] as? String) ?? "") }
+                }
             case "content_block_delta":
                 guard let i = o["index"] as? Int, let d = o["delta"] as? [String: Any] else { break }
                 switch d["type"] as? String {
@@ -364,7 +370,7 @@ extension Store {
                 case "signature_delta":
                     if let s = d["signature"] as? String { var b = blocks[i] ?? [:]; b["signature"] = ((b["signature"] as? String) ?? "") + s; blocks[i] = b }
                 case "input_json_delta":
-                    if let s = d["partial_json"] as? String { partial[i, default: ""] += s }
+                    if let s = d["partial_json"] as? String { partial[i, default: ""] += s; self.liveTool(c, i, args: s) }
                 default: break
                 }
             case "message_delta":

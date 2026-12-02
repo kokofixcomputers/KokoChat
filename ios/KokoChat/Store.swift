@@ -45,6 +45,9 @@ final class Store {
     @ObservationIgnored let syncer = Syncer()
     private var pluginsDirty = false
     var running: Set<String> = []
+    /// tool-call blocks created while the model is still streaming: message id -> provider call index -> block id
+    var liveCalls: [String: [Int: String]] = [:]
+    var askWaiters: [String: CheckedContinuation<[String: String]?, Never>] = [:]
     var tasks: [String: Task<Void, Never>] = [:]
     var toast: String?
 

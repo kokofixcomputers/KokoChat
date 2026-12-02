@@ -503,6 +503,7 @@ final class Syncer {
                 if b.type == "tool" {
                     d["callId"] = b.callId; d["name"] = b.name; d["args"] = b.args; d["status"] = b.status
                     put(&d, "result", b.result); put(&d, "artifactId", b.artifactId)
+                    put(&d, "phase", b.phase); put(&d, "answers", b.answers); put(&d, "skipped", b.skipped)
                     put(&d, "sources", b.sources.map { $0.map { toDict($0) } })
                 } else { d["text"] = b.text }
                 return d
@@ -602,6 +603,9 @@ final class Syncer {
                            "status": b["status"] as? String ?? "done", "startedAt": sec(b["startedAt"]) ?? nowTs()]
             for k in ["result", "artifactId"] { if let v = b[k] as? String { o[k] = v } }
             if let e = sec(b["endedAt"]) { o["endedAt"] = e }
+            if let p = b["phase"] as? String { o["phase"] = p }
+            if let k = b["skipped"] as? Bool { o["skipped"] = k }
+            if let a = b["answers"] as? Dict { o["answers"] = a.mapValues { ($0 as? [String])?.joined(separator: ", ") ?? ($0 as? String ?? "") } }
             if let s = b["sources"] as? [Any] { o["sources"] = s.compactMap { $0 as? Dict }.map(sourceFromWeb) }
             return o
         }

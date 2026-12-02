@@ -37,6 +37,36 @@ extension Store {
         }
     }
 
+    /// A tool call began (or grew) in the stream: show it right away instead of waiting for the whole call.
+    func liveTool(_ c: RunCtx, _ index: Int, id: String = "", name: String = "", args: String = "") {
+        mutate(c.chatId, c.msgId) { m in
+            if let bid = liveCalls[c.msgId]?[index], let i = m.blocks.firstIndex(where: { $0.id == bid }) {
+                if !name.isEmpty { m.blocks[i].name = name }
+                if !id.isEmpty { m.blocks[i].callId = id }
+                m.blocks[i].args += args
+            } else {
+                if let i = m.blocks.indices.last, m.blocks[i].type == "reasoning", m.blocks[i].endedAt == nil { m.blocks[i].endedAt = nowTs(); m.blocks[i].status = "done" }
+                let b = Block(type: "tool", callId: id, name: name, args: args)
+                m.blocks.append(b)
+                liveCalls[c.msgId, default: [:]][index] = b.id
+            }
+            if m.ttft == nil { m.ttft = (nowTs() - m.createdAt) * 1000 }
+        }
+    }
+
+    /// The stream ended: give the live blocks their final ids and arguments, or add blocks for calls that never streamed.
+    func settleTools(_ c: RunCtx, _ calls: [ToolCall]) {
+        let ids = liveCalls.removeValue(forKey: c.msgId) ?? [:]
+        let order = ids.keys.sorted()
+        mutate(c.chatId, c.msgId) { m in
+            for (k, call) in calls.enumerated() {
+                if k < order.count, let bid = ids[order[k]], let i = m.blocks.firstIndex(where: { $0.id == bid }) {
+                    m.blocks[i].callId = call.id; m.blocks[i].name = call.name; m.blocks[i].args = call.args
+                } else { m.blocks.append(Block(type: "tool", callId: call.id, name: call.name, args: call.args)) }
+            }
+        }
+    }
+
     private func closeReasoning(_ c: RunCtx) {
         mutate(c.chatId, c.msgId) { m in
             for i in m.blocks.indices where m.blocks[i].type == "reasoning" && m.blocks[i].endedAt == nil { m.blocks[i].endedAt = nowTs(); m.blocks[i].status = "done" }
@@ -60,6 +90,7 @@ extension Store {
         if videoProvider != nil { parts.append("You can use generate_video to create short video clips. When the user asks for a video, enhance their request into a detailed prompt (subject and action over time, camera, setting, lighting, style, mood), then call generate_video with it. Generation takes a while; afterwards reply with at most one short sentence.") }
         if sandboxAvailable { parts.append("You have a persistent Linux sandbox VM (tools: sandbox_exec, sandbox_write_file, sandbox_read_file, sandbox_expose_port, sandbox_artifact). Use it whenever running code would beat guessing: computing, data analysis, testing code, converting files, building and deploying small apps. Work step by step, read the output of every command, fix errors, and never claim something works until you have run it. Write source files with sandbox_write_file, run things with sandbox_exec, keep servers running in the background, publish a running server with sandbox_expose_port, and show finished results with sandbox_artifact. Files persist between calls and the VM sleeps between replies. Keep commands non-interactive (use -y flags), and keep your final reply short.") }
         if imageAvailable != nil { parts.append("You can use generate_image to create images. First enhance the request into a detailed prompt yourself, then call it. Afterwards reply with at most one short sentence.") }
+        parts.append(AskTool.prompt)
         parts += Integrations.prompts(settings)
         let mem = memoryBlock(query: query)
         if !mem.isEmpty { parts.append(mem) }
@@ -76,6 +107,7 @@ extension Store {
         var t: [ToolSpec] = []
         if searchAvailable { t += [Tools.webSearch, Tools.readUrl] }
         if settings.artifactsEnabled { t.append(Tools.artifact) }
+        t.append(AskTool.spec)
         if imageAvailable != nil { t.append(Tools.image) }
         if settings.memoryEnabled && settings.memoryAuto { t += [Tools.memorySave, Tools.memoryForget, Tools.memorySearch] }
         if videoProvider != nil { t.append(VideoTool.spec) }
@@ -358,6 +390,7 @@ extension Store {
                 m.error = errorMsg
                 m.durationMs = (nowTs() - started) * 1000
                 if totalIn > 0 || totalOut > 0 { m.tokensIn = totalIn; m.tokensOut = totalOut }
+                liveCalls[msgId] = nil
                 for i in m.blocks.indices where m.blocks[i].status == "running" { m.blocks[i].status = status == "done" ? "done" : "error"; m.blocks[i].endedAt = m.blocks[i].endedAt ?? nowTs() }
             }
             if totalIn + totalOut > 0 { usage.append(UsageRecord(provider: providerName, model: modelName, tokensIn: totalIn, tokensOut: totalOut, requests: requests)); touchState() }
@@ -406,9 +439,7 @@ extension Store {
                 if out.calls.isEmpty { break }
                 convo += out.carry
                 // show every call, then run them
-                for call in out.calls {
-                    mutate(chatId, msgId) { $0.blocks.append(Block(type: "tool", callId: call.id, name: call.name, args: call.args)) }
-                }
+                settleTools(ctx, out.calls)
                 var results: [String] = []
                 for call in out.calls {
                     try Task.checkCancellation()
@@ -442,6 +473,10 @@ extension Store {
         chats[ci].title = String(clean)
         chats[ci].titled = true
         touch(chatId)
+    }
+
+    func submitAnswers(_ callId: String, _ a: [String: String]?) {
+        if let c = askWaiters.removeValue(forKey: callId) { c.resume(returning: a) }
     }
 
     // MARK: Follow-up suggestions
@@ -482,6 +517,17 @@ extension Store {
         do {
             switch call.name {
             case "web_search": output = try await webSearch(String(describing: args["query"] ?? ""), ctx: ctx, base: sourceBase, callId: call.id)
+            case "ask_user":
+                let qs = AskTool.normalize(args["questions"])
+                if qs.isEmpty { output = "Error: provide at least one question with a \"question\" and \"type\"."; failed = true; break }
+                mutate(ctx.chatId, ctx.msgId) { m in if let i = m.blocks.firstIndex(where: { $0.callId == call.id }) { m.blocks[i].phase = "asking" } }
+                let answers: [String: String]? = await withTaskCancellationHandler {
+                    await withCheckedContinuation { (c: CheckedContinuation<[String: String]?, Never>) in
+                        if Task.isCancelled { c.resume(returning: nil) } else { askWaiters[call.id] = c }
+                    }
+                } onCancel: { Task { @MainActor in self.submitAnswers(call.id, nil) } }
+                mutate(ctx.chatId, ctx.msgId) { m in if let i = m.blocks.firstIndex(where: { $0.callId == call.id }) { m.blocks[i].answers = answers ?? [:]; m.blocks[i].skipped = answers == nil; m.blocks[i].phase = nil } }
+                output = AskTool.format(qs, answers)
             case "read_url": output = try await readUrl(String(describing: args["url"] ?? ""), offset: (args["offset"] as? Int) ?? 0)
             case "create_artifact":
                 var kind = (args["kind"] as? String) ?? "markdown"

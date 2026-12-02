@@ -383,6 +383,7 @@ struct MessageView: View {
             ForEach(message.blocks) { b in
                 switch b.type {
                 case "reasoning": ReasoningView(block: b, streaming: message.status == "streaming")
+                case "tool" where b.name == "ask_user": AskCard(block: b)
                 case "tool":
                     if let a = message.artifacts.first(where: { $0.id == b.artifactId }), ["create_artifact", "generate_image", "generate_video", "sandbox_artifact", "sandbox_expose_port"].contains(b.name) { ArtifactCard(artifact: a, open: openArtifact) }
                     else { ToolPill(block: b, artifact: nil, open: openArtifact) }
@@ -511,7 +512,11 @@ struct ToolPill: View {
     let artifact: Artifact?
     let open: (Artifact) -> Void
     @State private var expanded = false
-    var args: [String: Any] { (try? JSONSerialization.jsonObject(with: Data(block.args.utf8))) as? [String: Any] ?? [:] }
+    /// complete JSON when the call has finished, otherwise the string fields read so far from the half-streamed arguments
+    var args: [String: Any] {
+        if let o = (try? JSONSerialization.jsonObject(with: Data(block.args.utf8))) as? [String: Any] { return o }
+        return partialArgs(block.args)
+    }
     var running: Bool { block.status == "running" }
     var failed: Bool { block.status == "error" }
     var host: String { URL(string: args["url"] as? String ?? "")?.host?.replacingOccurrences(of: "www.", with: "") ?? "page" }
@@ -976,4 +981,20 @@ struct CompareGroupView: View {
             .padding(.horizontal, -14).contentMargins(.horizontal, 14, for: .scrollContent)
         }
     }
+}
+
+
+/// Lenient reader for JSON that is still arriving: pulls out `"key": "value"` string pairs, including a last unfinished value.
+func partialArgs(_ s: String) -> [String: Any] {
+    let head = String(s.prefix(1500))
+    guard let rx = try? NSRegularExpression(pattern: "\"([A-Za-z_]+)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)(\"|$)") else { return [:] }
+    var out: [String: Any] = [:]
+    let ns = head as NSString
+    for m in rx.matches(in: head, range: NSRange(location: 0, length: ns.length)) {
+        let k = ns.substring(with: m.range(at: 1))
+        var v = ns.substring(with: m.range(at: 2))
+        v = v.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
+        out[k] = v
+    }
+    return out
 }

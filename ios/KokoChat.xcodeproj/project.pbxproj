@@ -149,6 +149,7 @@
 		EB9197B829C9FE5E741767AC /* sonar.webp in Resources */ = {isa = PBXBuildFile; fileRef = 237EDECBA11BA390C69762AE /* sonar.webp */; };
 		ED43A19AD64E054D994AC0A0 /* grok-3.webp in Resources */ = {isa = PBXBuildFile; fileRef = B0D608CF5F05648F75015F5E /* grok-3.webp */; };
 		EE583C811BD6667D89D8E59F /* gpt-4.5-preview.webp in Resources */ = {isa = PBXBuildFile; fileRef = 55B887DB10B915A83582242D /* gpt-4.5-preview.webp */; };
+		EF7FBC772E02B6BCAEA7D6ED /* Ask.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10164594FB2DC9D02841D9C /* Ask.swift */; };
 		F0CEE7FF38199F570D3E6C84 /* o3.webp in Resources */ = {isa = PBXBuildFile; fileRef = A22713FB5F03A3EE9223B79B /* o3.webp */; };
 		F23DA845E9E4B6717915FF4C /* gpt-4o-audio-preview.webp in Resources */ = {isa = PBXBuildFile; fileRef = 49EE128DAF2540A8D95FE3D7 /* gpt-4o-audio-preview.webp */; };
 		F30F7146FE8ADDB156E7DD23 /* Charts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2668FBD47E5B21CB976756ED /* Charts.swift */; };
@@ -275,6 +276,7 @@
 		AEDFFFA3FAF49489E970CD3D /* davinci-002.webp */ = {isa = PBXFileReference; path = "davinci-002.webp"; sourceTree = "<group>"; };
 		AF10760BD9A6ECD2148B9129 /* Plugins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plugins.swift; sourceTree = "<group>"; };
 		B0D608CF5F05648F75015F5E /* grok-3.webp */ = {isa = PBXFileReference; path = "grok-3.webp"; sourceTree = "<group>"; };
+		B10164594FB2DC9D02841D9C /* Ask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ask.swift; sourceTree = "<group>"; };
 		B4A1AE05852EF8887755A01C /* gpt-4o-realtime-preview.webp */ = {isa = PBXFileReference; path = "gpt-4o-realtime-preview.webp"; sourceTree = "<group>"; };
 		B72585421AD2B2DC0AB54C9E /* gpt-5.5.webp */ = {isa = PBXFileReference; path = "gpt-5.5.webp"; sourceTree = "<group>"; };
 		BCD14307430807BDDBBA3394 /* dagre.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = dagre.min.js; sourceTree = "<group>"; };
@@ -341,6 +343,7 @@
 		B00E2ED52B5B44949D41C957 /* KokoChat */ = {
 			isa = PBXGroup;
 			children = (
+				B10164594FB2DC9D02841D9C /* Ask.swift */,
 				108AE5E4F5DAF7AECDA6C3CF /* Assets.xcassets */,
 				2668FBD47E5B21CB976756ED /* Charts.swift */,
 				06341AF6E54627DB76DD4EE0 /* ChatViews.swift */,
@@ -705,6 +708,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EF7FBC772E02B6BCAEA7D6ED /* Ask.swift in Sources */,
 				F30F7146FE8ADDB156E7DD23 /* Charts.swift in Sources */,
 				BFC72AA0896A7529FEF5D7B4 /* ChatViews.swift in Sources */,
 				3419EF475D7CFBE8AACF7266 /* Diagram.swift in Sources */,
