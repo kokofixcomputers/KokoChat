@@ -209,10 +209,23 @@ struct ChatView: View {
     let chatId: String
     @State private var showModels = false
     @State private var showInstructions = false
+    @State private var showShare = false
+    @State private var atBottom = true
     @State private var artifact: Artifact?
     @State private var editing: Message?
 
     var chat: Chat? { store.chat(chatId) }
+
+    struct Row: Identifiable { var id: String; var msgs: [Message] }
+    /// consecutive compare-mode replies to one question share a row
+    func rows(_ chat: Chat) -> [Row] {
+        var out: [Row] = []
+        for m in chat.messages {
+            if let g = m.cmp?.group, let last = out.last, last.msgs.first?.cmp?.group == g { out[out.count - 1].msgs.append(m) }
+            else { out.append(Row(id: m.id, msgs: [m])) }
+        }
+        return out
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -221,17 +234,33 @@ struct ChatView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 18) {
                             if chat.messages.isEmpty { EmptyChat(chatId: chatId) }
-                            ForEach(chat.messages) { m in
-                                MessageView(chatId: chatId, message: m, isLast: m.id == chat.messages.last?.id, openArtifact: { artifact = $0 }, edit: { editing = $0 })
-                                    .id(m.id)
+                            ForEach(rows(chat)) { row in
+                                if row.msgs.count > 1 || row.msgs.first?.cmp != nil {
+                                    CompareGroupView(chatId: chatId, messages: row.msgs, openArtifact: { artifact = $0 }).id(row.id)
+                                } else if let m = row.msgs.first {
+                                    MessageView(chatId: chatId, message: m, isLast: m.id == chat.messages.last?.id, openArtifact: { artifact = $0 }, edit: { editing = $0 })
+                                        .id(m.id)
+                                }
                             }
                             Color.clear.frame(height: 1).id("bottom")
+                                .onAppear { atBottom = true }.onDisappear { atBottom = false }
                         }
                         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
                     }
                     .defaultScrollAnchor(.bottom)
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: chat.messages.count) { _, _ in withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
+                    .overlay(alignment: .bottom) {
+                        if !atBottom {
+                            Button { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } } label: {
+                                Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.fg)
+                                    .frame(width: 38, height: 38).background(Theme.surface, in: Circle())
+                                    .overlay(Circle().stroke(Theme.line)).shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+                            }
+                            .padding(.bottom, 10).transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.15), value: atBottom)
                 }
                 ComposerView(chatId: chatId)
             }
@@ -254,6 +283,7 @@ struct ChatView: View {
                 Menu {
                     Button { showModels = true } label: { Label("Change model", systemImage: "cpu") }
                     Button { showInstructions = true } label: { Label("Chat instructions", systemImage: "text.badge.star") }
+                    Button { showShare = true } label: { Label("Share link…", systemImage: "link") }
                     if let chat { ShareLink(item: store.exportMarkdown(chat)) { Label("Export as Markdown", systemImage: "square.and.arrow.up") } }
                     if chat?.sandbox != nil { Button(role: .destructive) { store.deleteSandbox(chatId) } label: { Label("Delete sandbox", systemImage: "terminal") } }
                     Button { store.goHome() } label: { Label("New chat", systemImage: "square.and.pencil") }
@@ -264,6 +294,7 @@ struct ChatView: View {
         }
         .sheet(isPresented: $showModels) { ModelPickerView(chatId: chatId) }
         .sheet(isPresented: $showInstructions) { ChatInstructionsView(chatId: chatId) }
+        .sheet(isPresented: $showShare) { ShareChatView(chatId: chatId) }
         .sheet(item: $artifact) { ArtifactSheet(artifact: $0) }
         .sheet(item: $editing) { m in EditMessageView(chatId: chatId, message: m) }
     }
@@ -348,6 +379,7 @@ struct MessageView: View {
 
     var assistant: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if message.mode == "research" { Label("Deep research", systemImage: "binoculars").font(.caption.weight(.medium)).foregroundStyle(.tint) }
             ForEach(message.blocks) { b in
                 switch b.type {
                 case "reasoning": ReasoningView(block: b, streaming: message.status == "streaming")
@@ -380,6 +412,7 @@ struct MessageView: View {
         .contextMenu {
             Button { UIPasteboard.general.string = message.plainText } label: { Label("Copy", systemImage: "doc.on.doc") }
             Button { store.fork(chatId: chatId, upTo: message.id) } label: { Label("Fork from here", systemImage: "arrow.triangle.branch") }
+            if message.alts?.isEmpty == false { Button(role: .destructive) { store.removeVersion(chatId: chatId, messageId: message.id) } label: { Label("Delete this version", systemImage: "minus.circle") } }
             Button(role: .destructive) { store.deleteMessage(chatId: chatId, messageId: message.id) } label: { Label("Delete", systemImage: "trash") }
         }
     }
@@ -395,11 +428,22 @@ struct MessageView: View {
                 } label: { Image(systemName: speaking ? "speaker.wave.2.fill" : "speaker.wave.2") }
                 if isLast { Button { store.regenerate(chatId: chatId) } label: { Image(systemName: "arrow.clockwise") }.disabled(store.running.contains(chatId)) }
                 ShareLink(item: message.plainText) { Image(systemName: "square.and.arrow.up") }
+                if let alts = message.alts, !alts.isEmpty { versionSwitcher }
             }
             .font(.system(size: 15)).foregroundStyle(Theme.faint).buttonStyle(.plain)
             if store.settings.replyStats, let stats = statsLine { Text(stats).font(.caption2).foregroundStyle(.tertiary) }
             PluginSlot(slot: "message.footer", key: "mf:\(message.id)", data: { pluginMsg }, sig: pluginSig)
         }
+    }
+
+    var versionSwitcher: some View {
+        let order = store.versionOrder(message)
+        let k = order.firstIndex { $0.alt == -1 } ?? 0
+        return HStack(spacing: 6) {
+            Button { store.stepVersion(chatId: chatId, messageId: message.id, delta: -1) } label: { Image(systemName: "chevron.left") }.disabled(k == 0)
+            Text("\(k + 1)/\(order.count)").font(.footnote.monospacedDigit())
+            Button { store.stepVersion(chatId: chatId, messageId: message.id, delta: 1) } label: { Image(systemName: "chevron.right") }.disabled(k == order.count - 1)
+        }.disabled(store.running.contains(chatId))
     }
 
     var pluginSig: String { "\(message.id)\(message.status)\(message.plainText.count)" }
@@ -477,7 +521,9 @@ struct ToolPill: View {
         case "memory_save": return running ? "Saving to memory" : "Saved to memory"
         case "memory_forget": return "Removed a memory"
         case "memory_search": return "Searched memory"
-        default: return block.name
+        default:
+            if let d = Integrations.describe(block.name, args) { return (running ? d.present : failed ? "Couldn't use" : d.past) + (d.subject.isEmpty ? "" : " \(d.subject)") }
+            return block.name
         }
     }
     var detail: String? {
@@ -493,7 +539,7 @@ struct ToolPill: View {
         case "read_url": return "doc.text"
         case "create_artifact": return "rectangle.on.rectangle"
         case "generate_image": return "photo"
-        default: return "brain.head.profile"
+        default: return Integrations.describe(block.name, args)?.icon ?? "brain.head.profile"
         }
     }
     var results: [Source] { block.sources ?? [] }
@@ -544,6 +590,7 @@ struct ArtifactCard: View {
         case "video": return "film"
         case "app": return "play.rectangle"
         case "diagram": return "point.3.connected.trianglepath.dotted"
+        case "chart": return "chart.bar.xaxis"
         case "html": return "globe"
         case "svg": return "scribble"
         case "code": return "chevron.left.forwardslash.chevron.right"
@@ -710,8 +757,11 @@ struct ComposerView: View {
                         Button { showPhotos = true } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
                         if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
                         Button { showFiles = true } label: { Label("Files (text, code, PDF)", systemImage: "doc") }
+                        Divider()
+                        Toggle(isOn: Binding(get: { store.settings.deepResearch }, set: { store.settings.deepResearch = $0; store.saveSettings() })) { Label("Deep research", systemImage: "binoculars") }
+                        Toggle(isOn: Binding(get: { store.settings.compareEnabled }, set: { store.setCompare($0) })) { Label("Compare models", systemImage: "square.split.2x1") }
                         ForEach(store.host.panels) { p in Button { store.host.openPanel(p.pid, p.id) } label: { Label(p.title, systemImage: "puzzlepiece.extension") } }
-                    } label: { chip("plus", nil, false) }
+                    } label: { chip("plus", nil, store.settings.deepResearch || store.settings.compareEnabled) }
                     Button { store.settings.searchEnabled.toggle(); store.saveSettings() } label: { chip("globe", "Search", store.settings.searchEnabled) }.buttonStyle(.plain)
                     Menu {
                         Picker("Reasoning effort", selection: Binding(get: { store.settings.effort }, set: { store.settings.effort = $0; store.saveSettings() })) {
@@ -756,6 +806,8 @@ struct ComposerView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Chat options").font(.headline)
                 Toggle(isOn: Binding(get: { store.settings.searchEnabled }, set: { store.settings.searchEnabled = $0; store.saveSettings() })) { Label("Web search", systemImage: "globe") }
+                Toggle(isOn: Binding(get: { store.settings.deepResearch }, set: { store.settings.deepResearch = $0; store.saveSettings() })) { Label("Deep research", systemImage: "binoculars") }
+                Toggle(isOn: Binding(get: { store.settings.compareEnabled }, set: { store.setCompare($0) })) { Label("Compare models", systemImage: "square.split.2x1") }
                 HStack {
                     Label("Reasoning", systemImage: "brain")
                     Spacer()
@@ -870,5 +922,48 @@ struct ChatInstructionsView: View {
                 dismiss()
             } } }
         }.onAppear { text = store.chat(chatId)?.system ?? "" }
+    }
+}
+
+
+// MARK: - Compare mode
+
+struct CompareGroupView: View {
+    @Environment(Store.self) private var store
+    let chatId: String
+    let messages: [Message]
+    let openArtifact: (Artifact) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Comparing \(messages.count) models", systemImage: "square.split.2x1").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(messages) { m in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 6) {
+                                Text(m.model ?? "Model").font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Spacer()
+                                if m.cmp?.picked == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
+                            }
+                            MessageView(chatId: chatId, message: m, isLast: false, openArtifact: openArtifact, edit: { _ in })
+                            if m.status != "streaming" {
+                                HStack(spacing: 8) {
+                                    Button { store.pickLane(chatId: chatId, messageId: m.id) } label: { Label(m.cmp?.picked == true ? "Chosen" : "Choose", systemImage: "checkmark") }
+                                    Button { store.keepLane(chatId: chatId, messageId: m.id) } label: { Label("Keep only this", systemImage: "arrow.right.circle") }
+                                }.font(.footnote).buttonStyle(.bordered).controlSize(.small)
+                            }
+                        }
+                        .padding(14)
+                        .frame(width: 310, alignment: .topLeading)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(m.cmp?.picked == true ? Color.accentColor : Theme.line))
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .padding(.horizontal, -14).contentMargins(.horizontal, 14, for: .scrollContent)
+        }
     }
 }

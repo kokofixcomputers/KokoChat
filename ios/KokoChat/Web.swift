@@ -43,8 +43,20 @@ struct ArtifactSheet: View {
     let artifact: Artifact
     @Environment(\.dismiss) private var dismiss
     @State private var source = false
+    @State private var published: URL?
+    @State private var publishing = false
+    @State private var pubError: String?
 
-    var canPreview: Bool { ["html", "svg", "diagram", "markdown", "image", "video", "app"].contains(artifact.kind) }
+    private func publish() {
+        publishing = true
+        Task {
+            do { published = try await store.publishArtifact(artifact) }
+            catch { pubError = (error as? SyncError)?.message ?? error.localizedDescription }
+            publishing = false
+        }
+    }
+
+    var canPreview: Bool { ["html", "svg", "diagram", "chart", "markdown", "image", "video", "app"].contains(artifact.kind) }
 
     var body: some View {
         NavigationStack {
@@ -57,7 +69,8 @@ struct ArtifactSheet: View {
                     switch artifact.kind {
                     case "html": HTMLView(html: artifact.content)
                     case "svg": HTMLView(html: ArtifactHTML.svg(artifact.content))
-                    case "diagram": HTMLView(html: ArtifactHTML.mermaid(artifact.content))
+                    case "diagram": HTMLView(html: DiagramHTML.page(artifact.content))
+                    case "chart": ChartArtifactView(content: artifact.content)
                     case "video": VideoArtifactView(artifact: artifact)
                     case "app": URLWebView(url: artifact.content)
                     case "markdown": ScrollView { MarkdownView(text: artifact.content).padding() }
@@ -71,11 +84,23 @@ struct ArtifactSheet: View {
             }
             .navigationTitle(artifact.title)
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(artifact.kind == "diagram" && !source)
+            .alert("Published", isPresented: Binding(get: { published != nil }, set: { if !$0 { published = nil } })) {
+                Button("Copy link") { UIPasteboard.general.string = published?.absoluteString }
+                Button("Open") { if let u = published { UIApplication.shared.open(u) } }
+                Button("Done", role: .cancel) {}
+            } message: { Text(published?.absoluteString ?? "") }
+            .alert("Could not publish", isPresented: Binding(get: { pubError != nil }, set: { if !$0 { pubError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(pubError ?? "") }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItemGroup(placement: .primaryAction) {
                     if canPreview && !["image", "video", "app"].contains(artifact.kind) {
                         Button { source.toggle() } label: { Image(systemName: source ? "eye" : "chevron.left.forwardslash.chevron.right") }
+                    }
+                    if ["html", "diagram", "chart"].contains(artifact.kind) {
+                        Button { publish() } label: { if publishing { ProgressView() } else { Image(systemName: "globe") } }.disabled(publishing)
                     }
                     if artifact.kind == "image", let d = Data(base64Encoded: artifact.content), let img = UIImage(data: d) {
                         ShareLink(item: Image(uiImage: img), preview: SharePreview(artifact.title, image: Image(uiImage: img)))

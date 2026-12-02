@@ -175,6 +175,10 @@ struct ChatSandbox: Codable, Hashable {
 }
 struct SandboxURL: Codable, Hashable { var port: Int; var url: String }
 
+struct CmpInfo: Codable, Hashable { var group: String; var lane: Int; var providerId: String?; var picked: Bool? }
+struct ChatShare: Codable, Hashable, Identifiable { var id: String; var created: Double; var expires: Double?; var size: Int? }
+struct CompareModel: Codable, Hashable { var providerId: String; var model: String }
+
 struct Message: Codable, Identifiable, Hashable {
     var id: String = uid()
     var role: String            // user | assistant
@@ -193,6 +197,9 @@ struct Message: Codable, Identifiable, Hashable {
     var tokensOut: Int?
     var edited: Bool = false
     var cmd: CmdInfo?
+    var alts: [Message]?      // earlier versions of this reply (regenerate keeps them)
+    var cmp: CmpInfo?        // compare mode: one lane per model
+    var mode: String?        // "research"
 
     var plainText: String {
         if role == "user" { return text ?? "" }
@@ -215,6 +222,7 @@ struct Chat: Codable, Identifiable, Hashable {
     var forkedFrom: String?
     var sandbox: ChatSandbox?
     var deleted: [String]?
+    var shares: [ChatShare]?
 }
 
 struct Project: Codable, Identifiable, Hashable {
@@ -318,10 +326,26 @@ struct Settings: Codable {
     var sandboxSleep = true
     var mcpServers: [McpServer] = []
     var priceOverrides: [String: [Double]] = [:]
+    var deepResearch = false
+    var githubEnabled = false
+    var wikipediaEnabled = false
+    var hfEnabled = false
+    var pypiEnabled = false
+    var npmEnabled = false
+    var compareEnabled = false
+    var compareModels: [CompareModel] = []
 
     var sandboxKey: String {
         get { Keychain.get("freestyle") }
         set { Keychain.set(newValue, "freestyle") }
+    }
+    var githubToken: String {
+        get { Keychain.get("github") }
+        set { Keychain.set(newValue, "github") }
+    }
+    var hfToken: String {
+        get { Keychain.get("huggingface") }
+        set { Keychain.set(newValue, "huggingface") }
     }
     var tavilyKey: String {
         get { Keychain.get("tavily") }

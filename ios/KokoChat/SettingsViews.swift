@@ -79,14 +79,25 @@ struct ModelPickerView: View {
         NavigationStack {
             List {
                 if store.providers.isEmpty { Text("Add a provider in Settings first.").foregroundStyle(.secondary) }
+                Section {
+                    Toggle(isOn: Binding(get: { store.settings.compareEnabled }, set: { store.setCompare($0) })) { Label("Compare models", systemImage: "square.split.2x1") }
+                } footer: { if store.settings.compareEnabled { Text("Tap models below to add or remove them (2 to 4). Every message goes to all of them.") } }
                 ForEach(store.providers) { p in
                     let models = p.models.filter { (search.isEmpty || $0.id.localizedCaseInsensitiveContains(search)) && (!onlyFree || $0.free == true) }
                     Section {
                         if p.models.isEmpty { Text("No models loaded. Open this provider in Settings and tap Fetch models.").font(.footnote).foregroundStyle(.secondary) }
                         ForEach(models) { m in
+                            let cm = CompareModel(providerId: p.id, model: m.id)
+                            let comparing = store.settings.compareEnabled
                             Button {
-                                store.setModel(chatId: chatId, provider: p, model: m.id)
-                                dismiss()
+                                if comparing {
+                                    if let i = store.settings.compareModels.firstIndex(of: cm) { store.settings.compareModels.remove(at: i) }
+                                    else if store.settings.compareModels.count < 4 { store.settings.compareModels.append(cm) }
+                                    store.saveSettings()
+                                } else {
+                                    store.setModel(chatId: chatId, provider: p, model: m.id)
+                                    dismiss()
+                                }
                             } label: {
                                 HStack(spacing: 10) {
                                     ModelIconView(model: m.id, provider: p)
@@ -95,8 +106,12 @@ struct ModelPickerView: View {
                                         ModelBadges(model: m, provider: p)
                                     }
                                     Spacer()
-                                    if (store.chat(chatId)?.model ?? store.settings.model) == m.id && (store.chat(chatId)?.providerId ?? store.settings.providerId) == p.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                    if comparing {
+                                        Image(systemName: store.settings.compareModels.contains(cm) ? "checkmark.circle.fill" : "circle").foregroundStyle(store.settings.compareModels.contains(cm) ? Color.accentColor : Theme.faint)
+                                    } else if (store.chat(chatId)?.model ?? store.settings.model) == m.id && (store.chat(chatId)?.providerId ?? store.settings.providerId) == p.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -134,8 +149,11 @@ struct SettingsView: View {
                 Section("Tools") {
                     NavigationLink { ToolsView() } label: { Label("Web search, artifacts, images", systemImage: "wrench.and.screwdriver") }
                     NavigationLink { SyncView() } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath.icloud").badge(store.syncer.signedIn ? "On" : "") }
+                    NavigationLink { CompareSetupView() } label: { Label("Compare models", systemImage: "square.split.2x1").badge(store.settings.compareEnabled ? "On" : "") }
+                    NavigationLink { PublishedView() } label: { Label("Published & shared", systemImage: "link") }
                     NavigationLink { McpView() } label: { Label("MCP servers", systemImage: "server.rack").badge(store.settings.mcpServers.count) }
                     NavigationLink { PluginsView() } label: { Label("Plugins", systemImage: "puzzlepiece.extension").badge(store.plugins.count) }
+                    NavigationLink { IntegrationsView() } label: { Label("Integrations", systemImage: "puzzlepiece") }
                     NavigationLink { MemoryView() } label: { Label("Memory", systemImage: "brain.head.profile").badge(store.memories.count) }
                     NavigationLink { PromptsView() } label: { Label("Prompts & slash commands", systemImage: "slash.circle").badge(store.prompts.count) }
                     NavigationLink { ProjectsView() } label: { Label("Projects", systemImage: "folder").badge(store.projects.count) }
@@ -630,5 +648,33 @@ struct SyncView: View {
             do { try await f() } catch { self.error = (error as? SyncError)?.message ?? error.localizedDescription }
             busy = false
         }
+    }
+}
+
+
+struct CompareSetupView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Compare mode", isOn: Binding(get: { store.settings.compareEnabled }, set: { store.setCompare($0) }))
+                Toggle("Deep research", isOn: Binding(get: { store.settings.deepResearch }, set: { store.settings.deepResearch = $0; store.saveSettings() }))
+            } footer: { Text("Compare sends each message to the models ticked below (2 to 4) and shows the replies side by side. Deep research runs many searches and writes a cited report; it needs web search with a Tavily key.") }
+            ForEach(store.providers) { p in
+                Section(p.name) {
+                    ForEach(p.models) { m in
+                        let c = CompareModel(providerId: p.id, model: m.id)
+                        Button {
+                            if let i = store.settings.compareModels.firstIndex(of: c) { store.settings.compareModels.remove(at: i) }
+                            else if store.settings.compareModels.count < 4 { store.settings.compareModels.append(c) }
+                            store.saveSettings()
+                        } label: {
+                            HStack { Text(m.id).foregroundStyle(.primary); Spacer(); if store.settings.compareModels.contains(c) { Image(systemName: "checkmark").foregroundStyle(.tint) } }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Compare models")
     }
 }

@@ -170,7 +170,7 @@ final class Syncer {
     func saveCfg() { if let d = try? JSONEncoder().encode(cfg) { try? d.write(to: cfgFile, options: .atomic) } }
 
     // MARK: http
-    private func api(_ path: String, method: String? = nil, body: Any? = nil, token: Bool = true) async throws -> Dict {
+    func api(_ path: String, method: String? = nil, body: Any? = nil, token: Bool = true) async throws -> Dict {
         guard let url = URL(string: cfg.url + path) else { throw SyncError(message: "Bad sync URL.") }
         var r = URLRequest(url: url)
         r.httpMethod = method ?? (body != nil ? "POST" : "GET")
@@ -303,6 +303,16 @@ final class Syncer {
             $0["ttlHours"] = s.sandboxTtlHours; $0["snapshotId"] = s.sandboxSnapshot; $0["sleepAfterTurn"] = s.sandboxSleep
         }
         w["prompts"] = store.prompts.map { toDict($0) }
+        w["deepResearch"] = s.deepResearch
+        nest("integrations") { i in
+            func sub(_ k: String, _ f: (inout Dict) -> Void) { var d = i[k] as? Dict ?? [:]; f(&d); i[k] = d }
+            sub("github") { $0["enabled"] = s.githubEnabled; $0["token"] = s.githubToken }
+            sub("wikipedia") { $0["enabled"] = s.wikipediaEnabled }
+            sub("huggingface") { $0["enabled"] = s.hfEnabled; $0["token"] = s.hfToken }
+            sub("pypi") { $0["enabled"] = s.pypiEnabled }
+            sub("npm") { $0["enabled"] = s.npmEnabled }
+        }
+        nest("compare") { $0["enabled"] = s.compareEnabled; $0["models"] = s.compareModels.map { ["providerId": $0.providerId, "model": $0.model] as Dict } }
         return w
     }
 
@@ -342,6 +352,21 @@ final class Syncer {
             if let v = m["ttlHours"] as? Int { s.sandboxTtlHours = v }
             if let v = m["snapshotId"] as? String { s.sandboxSnapshot = v }
             if let v = m["sleepAfterTurn"] as? Bool { s.sandboxSleep = v }
+        }
+        if let v = w["deepResearch"] as? Bool { s.deepResearch = v }
+        if let i = w["integrations"] as? Dict {
+            if let g = i["github"] as? Dict { s.githubEnabled = g["enabled"] as? Bool ?? s.githubEnabled; if let t = g["token"] as? String { s.githubToken = t } }
+            if let g = i["wikipedia"] as? Dict { s.wikipediaEnabled = g["enabled"] as? Bool ?? s.wikipediaEnabled }
+            if let g = i["huggingface"] as? Dict { s.hfEnabled = g["enabled"] as? Bool ?? s.hfEnabled; if let t = g["token"] as? String { s.hfToken = t } }
+            if let g = i["pypi"] as? Dict { s.pypiEnabled = g["enabled"] as? Bool ?? s.pypiEnabled }
+            if let g = i["npm"] as? Dict { s.npmEnabled = g["enabled"] as? Bool ?? s.npmEnabled }
+        }
+        if let c = w["compare"] as? Dict {
+            s.compareEnabled = c["enabled"] as? Bool ?? false
+            s.compareModels = asDicts(c["models"]).compactMap { m in
+                guard let p = m["providerId"] as? String, let mo = m["model"] as? String else { return nil }
+                return CompareModel(providerId: p, model: mo)
+            }
         }
         store.settings = s
         let ps = asDicts(w["prompts"]).compactMap { fromDict($0, Prompt.self) }
@@ -429,6 +454,7 @@ final class Syncer {
         put(&w, "providerId", c.providerId); put(&w, "model", c.model)
         put(&w, "pinned", c.pinned ? true : nil); put(&w, "titled", c.titled ? true : nil)
         put(&w, "system", c.system); put(&w, "projectId", c.projectId)
+        put(&w, "shares", (c.shares ?? []).isEmpty ? nil : c.shares!.map { sh -> Dict in var d: Dict = ["id": sh.id, "created": ms(sh.created)]; put(&d, "expires", sh.expires.map { ms($0) }); put(&d, "size", sh.size); return d })
         if let fid = c.forkedFrom {
             let oldTitle = (sh["forkedFrom"] as? Dict)?["title"] as? String
             w["forkedFrom"] = ["chatId": fid, "title": store.chat(fid)?.title ?? oldTitle ?? ""] as Dict
@@ -482,7 +508,9 @@ final class Syncer {
             let shA = Dictionary(asDicts(sh["artifacts"]).compactMap { a in (a["id"] as? String).map { ($0, a) } }, uniquingKeysWith: { a, _ in a })
             w["artifacts"] = m.artifacts.map { a -> Dict in
                 var d = shA[a.id] ?? [:]
-                d["id"] = a.id; d["title"] = a.title; d["kind"] = a.kind; d["content"] = a.content; d["version"] = a.version
+                d["id"] = a.id; d["title"] = a.title; d["kind"] = a.kind; d["version"] = a.version
+                // the web keeps generated images as data URLs
+                d["content"] = a.kind == "image" && !a.content.hasPrefix("data:") ? "data:image/png;base64," + a.content : a.content
                 put(&d, "language", a.language)
                 return d
             }
@@ -492,6 +520,16 @@ final class Syncer {
         put(&w, "durationMs", m.durationMs.map { Int($0) })
         put(&w, "edited", m.edited ? true : nil)
         put(&w, "cmd", m.cmd.map { toDict($0) })
+        put(&w, "mode", m.mode)
+        put(&w, "cmp", m.cmp.map { c -> Dict in var d: Dict = ["group": c.group, "lane": c.lane]; put(&d, "providerId", c.providerId); put(&d, "picked", c.picked == true ? true : nil); return d })
+        if let alts = m.alts, !alts.isEmpty {
+            let keys: Set<String> = ["blocks", "artifacts", "sources", "model", "status", "error", "durationMs", "stats", "edited", "createdAt", "mode"]
+            let shAlts = asDicts(sh["alts"])
+            w["alts"] = alts.enumerated().map { (i, a) -> Dict in
+                let base = (i < shAlts.count ? shAlts[i] : [:]).filter { keys.contains($0.key) }
+                return messageToWeb(a, base, includeData: includeData).filter { keys.contains($0.key) }
+            }
+        } else { w.removeValue(forKey: "alts") }
         if m.tokensIn != nil || m.tokensOut != nil || m.ttft != nil {
             var st = sh["stats"] as? Dict ?? ["via": "iOS", "in": 0, "out": 0, "modelMs": Int(m.durationMs ?? 0)]
             if let v = m.tokensIn { st["in"] = v }
@@ -517,6 +555,14 @@ final class Syncer {
             d["sandbox"] = sd
         }
         if let del = w["deleted"] as? [String] { d["deleted"] = del }
+        let shs = asDicts(w["shares"]).compactMap { x -> Dict? in
+            guard let id = x["id"] as? String else { return nil }
+            var o: Dict = ["id": id, "created": sec(x["created"]) ?? nowTs()]
+            if let e = sec(x["expires"]) { o["expires"] = e }
+            if let z = x["size"] as? Int { o["size"] = z }
+            return o
+        }
+        if !shs.isEmpty { d["shares"] = shs }
         d["messages"] = asDicts(w["messages"]).map(messageFromWeb)
         return fromDict(d, Chat.self)
     }
@@ -557,10 +603,25 @@ final class Syncer {
         d["artifacts"] = asDicts(w["artifacts"]).map { a -> Dict in
             var o: Dict = ["id": a["id"] as? String ?? uid(), "title": a["title"] as? String ?? "", "kind": a["kind"] as? String ?? "code",
                            "content": a["content"] as? String ?? "", "version": a["version"] as? Int ?? 1]
+            if a["kind"] as? String == "image", let c = a["content"] as? String, c.hasPrefix("data:"), let comma = c.firstIndex(of: ",") { o["content"] = String(c[c.index(after: comma)...]) }
             if let l = a["language"] as? String { o["language"] = l }
             return o
         }
         d["sources"] = asDicts(w["sources"]).map(sourceFromWeb)
+        if let m = w["mode"] as? String { d["mode"] = m }
+        if let c = w["cmp"] as? Dict, let g = c["group"] as? String {
+            var o: Dict = ["group": g, "lane": c["lane"] as? Int ?? 0]
+            if let p = c["providerId"] as? String { o["providerId"] = p }
+            if let p = c["picked"] as? Bool { o["picked"] = p }
+            d["cmp"] = o
+        }
+        let altList = asDicts(w["alts"])
+        if !altList.isEmpty {
+            d["alts"] = altList.enumerated().map { (i, a) -> Dict in
+                var x = a; x["id"] = "\(d["id"] as? String ?? "")-v\(i)"; x["role"] = "assistant"
+                return messageFromWeb(x)
+            }
+        }
         return d
     }
     private func sourceFromWeb(_ s: Dict) -> Dict {
