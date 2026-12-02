@@ -217,7 +217,7 @@ struct CodeBlockView: View {
                 } label: { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").font(.caption) }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(Color.secondary.opacity(0.15))
+            .background(Theme.surface2)
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(Highlighter.highlight(code, lang: lang))
                     .font(.system(size: 13, design: .monospaced))
@@ -225,9 +225,9 @@ struct CodeBlockView: View {
                     .textSelection(.enabled)
             }
         }
-        .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line))
         .sheet(isPresented: $showPreview) {
             NavigationStack { HTMLView(html: code).ignoresSafeArea(edges: .bottom).navigationTitle("Preview").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showPreview = false } } } }

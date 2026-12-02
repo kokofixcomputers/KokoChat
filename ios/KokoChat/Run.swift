@@ -277,7 +277,7 @@ extension Store {
         var failed = false
         do {
             switch call.name {
-            case "web_search": output = try await webSearch(String(describing: args["query"] ?? ""), ctx: ctx, base: sourceBase)
+            case "web_search": output = try await webSearch(String(describing: args["query"] ?? ""), ctx: ctx, base: sourceBase, callId: call.id)
             case "read_url": output = try await readUrl(String(describing: args["url"] ?? ""), offset: (args["offset"] as? Int) ?? 0)
             case "create_artifact":
                 let a = Artifact(title: (args["title"] as? String) ?? "Untitled", kind: (args["kind"] as? String) ?? "markdown", language: args["language"] as? String, content: (args["content"] as? String) ?? "")
@@ -318,7 +318,7 @@ extension Store {
         return output
     }
 
-    private func webSearch(_ query: String, ctx: RunCtx, base: Int) async throws -> String {
+    private func webSearch(_ query: String, ctx: RunCtx, base: Int, callId: String) async throws -> String {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return "Error: empty query" }
         var req = URLRequest(url: URL(string: "https://api.tavily.com/search")!)
@@ -331,22 +331,25 @@ extension Store {
         let j = try JSONSerialization.jsonObject(with: d) as? [String: Any] ?? [:]
         let results = j["results"] as? [[String: Any]] ?? []
         var lines: [String] = []
+        var found: [Source] = []
+        var fresh = 0
         for r in results {
             guard let url = r["url"] as? String else { continue }
             let title = (r["title"] as? String) ?? url
             let content = (r["content"] as? String) ?? ""
             var n = 0
-            var existing = false
             mutate(ctx.chatId, ctx.msgId) { m in
-                if let s = m.sources.first(where: { $0.url == url }) { n = s.n; existing = true }
+                if let s = m.sources.first(where: { $0.url == url }) { n = s.n; found.append(s) }
                 else {
+                    fresh += 1
                     n = base + m.sources.count + 1
                     m.sources.append(Source(n: n, title: title, url: url, snippet: String(content.prefix(400)), domain: URL(string: url)?.host?.replacingOccurrences(of: "www.", with: "") ?? url))
+                    found.append(m.sources[m.sources.count - 1])
                 }
             }
-            _ = existing
             lines.append("[\(n)] \(title)\n\(url)\n\(content.prefix(1500))")
         }
+        mutate(ctx.chatId, ctx.msgId) { m in if let i = m.blocks.firstIndex(where: { $0.callId == callId }) { m.blocks[i].sources = found; m.blocks[i].newCount = fresh } }
         return lines.isEmpty ? "No results found." : lines.joined(separator: "\n\n")
     }
 

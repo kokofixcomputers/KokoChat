@@ -66,19 +66,20 @@ struct WelcomeView: View {
         VStack(spacing: 0) {
             Spacer()
             VStack(spacing: 14) {
-                Image(systemName: "sparkles").font(.system(size: 44)).foregroundStyle(.tint)
+                Image(systemName: "bubble.left.fill").font(.system(size: 26)).foregroundStyle(.white).frame(width: 60, height: 60).background(Color.accentColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Text("How can I help?").font(.title.weight(.semibold))
                 if store.providers.isEmpty {
                     Text("Add an AI provider to begin. Your keys stay on this device, in the Keychain.").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 32)
                     Button { showSettings = true } label: { Label("Add a provider", systemImage: "key.fill").frame(maxWidth: 260) }.buttonStyle(.borderedProminent).controlSize(.large)
                 } else {
-                    Button { showModels = true } label: { HStack(spacing: 6) { if let m = store.effectiveModel(for: nil, provider: store.effectiveProvider(for: nil)) { ModelIconView(model: m, provider: store.effectiveProvider(for: nil), size: 20) }; Text(modelLabel).font(.footnote); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(.secondary) }.buttonStyle(.plain)
+                    Button { showModels = true } label: { HStack(spacing: 6) { if let m = store.effectiveModel(for: nil, provider: store.effectiveProvider(for: nil)) { ModelIconView(model: m, provider: store.effectiveProvider(for: nil), size: 20) }; Text(modelLabel).font(.footnote); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(Theme.muted).padding(.vertical, 7).padding(.horizontal, 12).glass(100) }.buttonStyle(.plain)
                     FlowChips(items: store.prompts.prefix(8).map { $0 }) { p in NotificationCenter.default.post(name: .kokoInsert, object: "/\(p.slash) ") }
                 }
             }
             Spacer()
             ComposerView(chatId: nil)
         }
+        .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Koko Chat").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showModels) { ModelPickerView(chatId: nil) }
     }
@@ -130,6 +131,10 @@ struct SidebarView: View {
         @Bindable var store = store
         List(selection: $store.activeChatId) {
             let chats = filtered
+            Button { store.goHome(); column = .detail } label: {
+                HStack(spacing: 10) { Image(systemName: "square.and.pencil"); Text("New chat").font(.subheadline.weight(.medium)); Spacer() }
+                    .foregroundStyle(Theme.bg).padding(.horizontal, 16).frame(height: 44).background(Theme.fg, in: Capsule())
+            }.buttonStyle(.plain).listRowSeparator(.hidden).listRowBackground(Color.clear)
             let pinned = chats.filter(\.pinned)
             if search.isEmpty && !store.projects.isEmpty {
                 Section("Projects") {
@@ -147,13 +152,13 @@ struct SidebarView: View {
             }
             if chats.isEmpty { Text(search.isEmpty ? "No chats yet" : "No matches").foregroundStyle(.secondary) }
         }
+        .listStyle(.plain).scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
         .searchable(text: $search, prompt: "Search chats")
-        .navigationTitle("Koko Chat")
+        .navigationTitle("Koko")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { Button { showSettings = true } label: { Image(systemName: "gearshape") } }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { showProjects = true } label: { Image(systemName: "folder.badge.plus") }
-                Button { store.goHome(); column = .detail } label: { Image(systemName: "square.and.pencil") }
             }
         }
         .sheet(isPresented: $showProjects) { ProjectsView() }
@@ -174,6 +179,8 @@ struct SidebarView: View {
             if let s = snippet(c) { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
         }
         .tag(c.id)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Capsule().fill(store.activeChatId == c.id ? Color.primary.opacity(0.08) : Color.clear).padding(.horizontal, 6))
         .swipeActions(edge: .trailing) { Button(role: .destructive) { store.deleteChat(c.id) } label: { Label("Delete", systemImage: "trash") } }
         .swipeActions(edge: .leading) { Button { store.togglePin(c.id) } label: { Label(c.pinned ? "Unpin" : "Pin", systemImage: "pin") }.tint(.orange) }
         .contextMenu {
@@ -225,6 +232,7 @@ struct ChatView: View {
                 ComposerView(chatId: chatId)
             }
         }
+        .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(chat?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -282,7 +290,7 @@ struct FlowChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack { ForEach(items) { p in
-                Button { tap(p) } label: { Text("/\(p.slash)").font(.subheadline).padding(.horizontal, 12).padding(.vertical, 7).background(Color.secondary.opacity(0.14), in: Capsule()) }.buttonStyle(.plain)
+                Button { tap(p) } label: { Text("/\(p.slash)").font(.subheadline).foregroundStyle(Theme.muted).padding(.horizontal, 13).padding(.vertical, 7).glass(100) }.buttonStyle(.plain)
             } }.padding(.horizontal, 4)
         }
     }
@@ -314,8 +322,9 @@ struct MessageView: View {
             }
             if let t = message.text, !t.isEmpty {
                 Text(t).font(bodyFont(store.settings, 16)).textSelection(.enabled)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Theme.surface2, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 8, topTrailingRadius: 22, style: .continuous))
+                    .overlay(UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 8, topTrailingRadius: 22, style: .continuous).stroke(Theme.line))
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -333,12 +342,14 @@ struct MessageView: View {
             ForEach(message.blocks) { b in
                 switch b.type {
                 case "reasoning": ReasoningView(block: b, streaming: message.status == "streaming")
-                case "tool": ToolRow(block: b, artifact: message.artifacts.first { $0.id == b.artifactId }, open: openArtifact)
+                case "tool":
+                    if let a = message.artifacts.first(where: { $0.id == b.artifactId }), b.name == "create_artifact" || b.name == "generate_image" { ArtifactCard(artifact: a, open: openArtifact) }
+                    else { ToolPill(block: b, artifact: nil, open: openArtifact) }
                 default: MarkdownView(text: b.text, size: 16 * store.settings.fontScale).font(bodyFont(store.settings, 16))
                 }
             }
             if message.status == "streaming" && (message.blocks.isEmpty || message.blocks.last?.type == "tool" && message.blocks.last?.status == "done") {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Thinking…").font(.footnote).foregroundStyle(.secondary) }
+                TimelineView(.periodic(from: .now, by: 1)) { c in Text(c.date.timeIntervalSince1970 - message.createdAt > 2 ? "Thinking · \(fmtDuration(c.date.timeIntervalSince1970 - message.createdAt))" : "Thinking…").font(.subheadline.weight(.medium)).shimmer() }
             }
             ForEach(message.artifacts.filter { a in !message.blocks.contains { $0.artifactId == a.id } }) { a in ArtifactCard(artifact: a, open: openArtifact) }
             if !message.sources.isEmpty { SourcesRow(sources: message.sources) }
@@ -347,7 +358,7 @@ struct MessageView: View {
                     Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red).textSelection(.enabled)
                     if isLast { Button { store.regenerate(chatId: chatId) } label: { Label("Retry", systemImage: "arrow.clockwise") }.buttonStyle(.bordered).controlSize(.small) }
                 }
-                .padding(10).background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 14).padding(.vertical, 11).background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.red.opacity(0.3)))
             }
             if message.status == "stopped" { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
             if message.status != "streaming" { footer }
@@ -372,7 +383,7 @@ struct MessageView: View {
                 if isLast { Button { store.regenerate(chatId: chatId) } label: { Image(systemName: "arrow.clockwise") }.disabled(store.running.contains(chatId)) }
                 ShareLink(item: message.plainText) { Image(systemName: "square.and.arrow.up") }
             }
-            .font(.subheadline).foregroundStyle(.secondary).buttonStyle(.plain)
+            .font(.system(size: 15)).foregroundStyle(Theme.faint).buttonStyle(.plain)
             if store.settings.replyStats, let stats = statsLine { Text(stats).font(.caption2).foregroundStyle(.tertiary) }
         }
     }
@@ -396,82 +407,142 @@ struct ReasoningView: View {
     let block: Block
     let streaming: Bool
     @State private var open = false
-    var title: String {
-        if block.endedAt == nil && streaming { return "Thinking…" }
-        let s = (block.endedAt ?? nowTs()) - block.startedAt
-        return String(format: "Thought for %.0fs", max(1, s))
-    }
+    var live: Bool { streaming && block.endedAt == nil }
+    var hasText: Bool { !block.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var body: some View {
-        DisclosureGroup(isExpanded: $open) {
-            Text(block.text).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(.top, 4)
-        } label: {
-            HStack(spacing: 6) { if block.endedAt == nil && streaming { ProgressView().controlSize(.mini) } else { Image(systemName: "brain") }; Text(title) }.font(.footnote).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 4) {
+            Button { if hasText { withAnimation(.easeOut(duration: 0.25)) { open.toggle() } } } label: {
+                TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                    let dur = (block.endedAt ?? ctx.date.timeIntervalSince1970) - block.startedAt
+                    HStack(spacing: 8) {
+                        Image(systemName: "brain").font(.system(size: 14)).foregroundStyle(live ? Color.accentColor : Theme.muted)
+                        if live { Text(dur > 1.5 ? "Thinking · \(fmtDuration(dur))" : "Thinking…").font(.subheadline.weight(.medium)).shimmer() }
+                        else { Text(block.endedAt != nil ? "Thought for \(fmtDuration(max(1, dur)))" : "Thought (interrupted)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted) }
+                        if hasText { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint).rotationEffect(.degrees(open ? 90 : 0)) }
+                    }
+                }
+            }.buttonStyle(.plain)
+            if open {
+                HStack(alignment: .top, spacing: 14) {
+                    Capsule().fill(Theme.line).frame(width: 2).padding(.leading, 6)
+                    MarkdownView(text: block.text, size: 14).foregroundStyle(Theme.muted)
+                }.padding(.top, 2)
+            }
         }
-        .padding(10).background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
-struct ToolRow: View {
+/// A rounded pill like the website's "Searched the web" chips; tap to open the sources it found.
+struct ToolPill: View {
     let block: Block
     let artifact: Artifact?
     let open: (Artifact) -> Void
+    @State private var expanded = false
     var args: [String: Any] { (try? JSONSerialization.jsonObject(with: Data(block.args.utf8))) as? [String: Any] ?? [:] }
-    var label: String {
-        let a = args
+    var running: Bool { block.status == "running" }
+    var failed: Bool { block.status == "error" }
+    var host: String { URL(string: args["url"] as? String ?? "")?.host?.replacingOccurrences(of: "www.", with: "") ?? "page" }
+
+    var title: String {
         switch block.name {
-        case "web_search": return "Searching: \(a["query"] as? String ?? "")"
-        case "read_url": return "Reading \(URL(string: a["url"] as? String ?? "")?.host ?? "page")"
-        case "create_artifact": return "Created: \(a["title"] as? String ?? "artifact")"
-        case "generate_image": return "Generated an image"
-        case "memory_save": return "Saved to memory: \(a["text"] as? String ?? "")"
+        case "web_search": return running ? "Searching the web" : failed ? "Search failed" : "Searched the web"
+        case "read_url": return running ? "Reading \(host)" : failed ? "Couldn't read \(host)" : "Read \(host)"
+        case "create_artifact": return running ? "Creating \((args["title"] as? String) ?? "artifact")" : "Created \((args["title"] as? String) ?? "artifact")"
+        case "generate_image": return running ? "Generating an image" : failed ? "Image failed" : "Generated an image"
+        case "memory_save": return running ? "Saving to memory" : "Saved to memory"
         case "memory_forget": return "Removed a memory"
         case "memory_search": return "Searched memory"
         default: return block.name
         }
     }
+    var detail: String? {
+        switch block.name {
+        case "web_search": return (args["query"] as? String).map { "“\($0)”" }
+        case "memory_save": return args["text"] as? String
+        default: return nil
+        }
+    }
     var icon: String {
         switch block.name {
-        case "web_search": return "magnifyingglass"
-        case "read_url": return "doc.text.magnifyingglass"
+        case "web_search": return "globe"
+        case "read_url": return "doc.text"
         case "create_artifact": return "rectangle.on.rectangle"
         case "generate_image": return "photo"
         default: return "brain.head.profile"
         }
     }
+    var results: [Source] { block.sources ?? [] }
+
     var body: some View {
-        Button {
-            if let artifact { open(artifact) }
-        } label: {
-            HStack(spacing: 8) {
-                if block.status == "running" { ProgressView().controlSize(.small) }
-                else { Image(systemName: block.status == "error" ? "exclamationmark.circle" : icon).foregroundStyle(block.status == "error" ? .red : .secondary) }
-                Text(label).font(.footnote).lineLimit(2).multilineTextAlignment(.leading)
-                if artifact != nil { Spacer(); Image(systemName: "chevron.right").font(.caption2) }
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                if let a = artifact { open(a) } else if !running && !results.isEmpty { withAnimation(.easeOut(duration: 0.25)) { expanded.toggle() } }
+            } label: {
+                HStack(spacing: 8) {
+                    if running { ProgressView().controlSize(.mini) }
+                    else { Image(systemName: failed ? "exclamationmark.circle" : icon).font(.system(size: 13)).foregroundStyle(failed ? Color.red : Color.accentColor) }
+                    Text(title).font(.footnote.weight(.medium)).shimmer(running).foregroundStyle(failed ? Color.red : Color.primary)
+                    if let d = detail { Text(d).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
+                    if block.name == "web_search" && !running && !failed { Text("· \(block.newCount ?? results.count) new result\((block.newCount ?? results.count) == 1 ? "" : "s")").font(.footnote).foregroundStyle(Theme.faint).lineLimit(1).fixedSize() }
+                    if !running && (!results.isEmpty || artifact != nil) { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.faint).rotationEffect(.degrees(expanded ? 90 : 0)) }
+                }
+                .padding(.vertical, 7).padding(.leading, 12).padding(.trailing, 14)
+                .glass(100)
+            }.buttonStyle(.plain)
+            if failed, let r = block.result { Text(r).font(.caption).foregroundStyle(Color.red.opacity(0.8)).padding(.leading, 12) }
+            if expanded {
+                VStack(spacing: 0) {
+                    ForEach(results) { s in
+                        if let u = URL(string: s.url) {
+                            Link(destination: u) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "link").font(.system(size: 11)).foregroundStyle(Theme.faint)
+                                    Text(s.title).font(.footnote).lineLimit(1).foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    Text(s.domain).font(.caption).foregroundStyle(Theme.faint).lineLimit(1)
+                                }.padding(.horizontal, 10).padding(.vertical, 7)
+                            }
+                        }
+                    }
+                }
             }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-        }.buttonStyle(.plain).disabled(artifact == nil)
+        }
     }
 }
 
 struct ArtifactCard: View {
     let artifact: Artifact
     let open: (Artifact) -> Void
+    var icon: String {
+        switch artifact.kind {
+        case "image": return "photo"
+        case "diagram": return "point.3.connected.trianglepath.dotted"
+        case "html": return "globe"
+        case "svg": return "scribble"
+        case "code": return "chevron.left.forwardslash.chevron.right"
+        default: return "doc.text"
+        }
+    }
     var body: some View {
         Button { open(artifact) } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {
                 if artifact.kind == "image", let d = Data(base64Encoded: artifact.content), let img = UIImage(data: d) {
-                    Image(uiImage: img).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
-                } else {
-                    Label(artifact.title, systemImage: "rectangle.on.rectangle").font(.subheadline.weight(.medium))
-                    Text(artifact.kind.capitalized).font(.caption).foregroundStyle(.secondary)
+                    Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity)
+                    Divider()
                 }
+                HStack(spacing: 12) {
+                    Image(systemName: icon).font(.system(size: 16)).foregroundStyle(Color.accentColor).frame(width: 36, height: 36)
+                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(artifact.title).font(.subheadline.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
+                        Text("\(artifact.kind.capitalized) · Tap to open").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13)).foregroundStyle(Theme.faint)
+                }.padding(10).padding(.trailing, 6)
             }
-            .padding(artifact.kind == "image" ? 0 : 12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain)
+            .glass(18).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.buttonStyle(.plain).frame(maxWidth: 420)
     }
 }
 
@@ -483,19 +554,16 @@ struct SourcesRow: View {
                 ForEach(sources) { s in
                     if let u = URL(string: s.url) {
                         Link(destination: u) {
-                            HStack(spacing: 5) {
-                                Text("\(s.n)").font(.caption2.weight(.bold)).frame(width: 18, height: 18).background(Color.accentColor.opacity(0.2), in: Circle())
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(s.title).font(.caption).lineLimit(1)
-                                    Text(s.domain).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                }.frame(maxWidth: 150, alignment: .leading)
+                            HStack(spacing: 6) {
+                                Text("\(s.n)").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.accentColor).frame(width: 18, height: 18).background(Color.accentColor.opacity(0.14), in: Circle())
+                                Text(s.domain).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary).frame(maxWidth: 130, alignment: .leading)
                             }
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                            .padding(.vertical, 5).padding(.leading, 6).padding(.trailing, 11)
+                            .glass(100)
                         }.buttonStyle(.plain)
                     }
                 }
-            }
+            }.padding(.vertical, 2)
         }
     }
 }
@@ -525,7 +593,6 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Divider()
             if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack { ForEach(suggestions) { p in
@@ -562,17 +629,17 @@ struct ComposerView: View {
                     Spacer()
                     Button { dictation.toggle { text = $0 } } label: { Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic").font(.system(size: dictation.listening ? 26 : 19)).foregroundStyle(dictation.listening ? .red : .secondary).frame(width: 34, height: 34) }
                     if running {
-                        Button { if let chatId { store.stop(chatId) } } label: { Image(systemName: "stop.circle.fill").font(.system(size: 32)) }
+                        Button { if let chatId { store.stop(chatId) } } label: { Image(systemName: "stop.fill").font(.system(size: 13)).foregroundStyle(Theme.bg).frame(width: 34, height: 34).background(Theme.fg, in: Circle()) }
                     } else {
-                        Button { submit() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 32)) }.disabled(!canSend)
+                        Button { submit() } label: { Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(canSend ? Color.white : Theme.faint).frame(width: 34, height: 34).background(canSend ? Color.accentColor : Theme.surface2, in: Circle()) }.disabled(!canSend)
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
-            .background(Color.secondary.opacity(0.13), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .glass(28)
             .padding(.horizontal, 10).padding(.vertical, 8)
         }
-        .background(.bar)
+        .background(Theme.bg)
         .onReceive(NotificationCenter.default.publisher(for: .kokoInsert)) { n in if let s = n.object as? String { text = s; focused = true } }
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 6, matching: .images)
         .onChange(of: photoItems) { _, items in
@@ -603,9 +670,10 @@ struct ComposerView: View {
             Image(systemName: icon).font(.system(size: 15, weight: .medium))
             if let label { Text(label).font(.footnote.weight(.medium)) }
         }
-        .foregroundStyle(on ? Color.accentColor : .secondary)
-        .padding(.horizontal, label == nil ? 8 : 10).frame(height: 32)
-        .background(on ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
+        .foregroundStyle(on ? Color.accentColor : Theme.muted)
+        .padding(.horizontal, label == nil ? 9 : 12).frame(height: 32)
+        .background(on ? Color.accentColor.opacity(0.14) : Color.clear, in: Capsule())
+        .overlay(Capsule().stroke(on ? Color.accentColor.opacity(0.3) : Theme.line))
     }
 
     func submit() {

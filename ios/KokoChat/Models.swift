@@ -150,6 +150,8 @@ struct Block: Codable, Identifiable, Hashable {
     var status: String = "running"   // running | done | error
     var result: String?
     var artifactId: String?
+    var sources: [Source]?
+    var newCount: Int?
     var startedAt: Double = nowTs()
     var endedAt: Double?
 }
