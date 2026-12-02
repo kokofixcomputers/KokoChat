@@ -136,6 +136,8 @@ export interface Message {
   /** other versions of this reply (the message itself is the one currently shown) */
   alts?: MessageVersion[]
   mode?: 'research'
+  /** suggested next questions, shown under the latest reply */
+  followUps?: string[]
   id: string
   role: 'user' | 'assistant'
   createdAt: number
@@ -325,6 +327,7 @@ export interface Settings {
   integrations: IntegrationsSettings
   compare: CompareSettings
   deepResearch: boolean
+  followUps: boolean
   sandbox: SandboxSettings
   autoCompact: boolean
   /** measure each reply (time to first token, tokens per second, token counts) and show it under the reply */

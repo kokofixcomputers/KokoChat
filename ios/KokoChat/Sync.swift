@@ -304,6 +304,7 @@ final class Syncer {
         }
         w["prompts"] = store.prompts.map { toDict($0) }
         w["deepResearch"] = s.deepResearch
+        w["followUps"] = s.followUps
         nest("integrations") { i in
             func sub(_ k: String, _ f: (inout Dict) -> Void) { var d = i[k] as? Dict ?? [:]; f(&d); i[k] = d }
             sub("github") { $0["enabled"] = s.githubEnabled; $0["token"] = s.githubToken }
@@ -355,6 +356,7 @@ final class Syncer {
             if let v = m["sleepAfterTurn"] as? Bool { s.sandboxSleep = v }
         }
         if let v = w["deepResearch"] as? Bool { s.deepResearch = v }
+        if let v = w["followUps"] as? Bool { s.followUps = v }
         if let i = w["integrations"] as? Dict {
             if let g = i["github"] as? Dict { s.githubEnabled = g["enabled"] as? Bool ?? s.githubEnabled; if let t = g["token"] as? String { s.githubToken = t } }
             if let g = i["wikipedia"] as? Dict { s.wikipediaEnabled = g["enabled"] as? Bool ?? s.wikipediaEnabled }
@@ -523,6 +525,7 @@ final class Syncer {
         put(&w, "edited", m.edited ? true : nil)
         put(&w, "cmd", m.cmd.map { toDict($0) })
         put(&w, "mode", m.mode)
+        put(&w, "followUps", m.followUps)
         put(&w, "cmp", m.cmp.map { c -> Dict in var d: Dict = ["group": c.group, "lane": c.lane]; put(&d, "providerId", c.providerId); put(&d, "picked", c.picked == true ? true : nil); return d })
         if let alts = m.alts, !alts.isEmpty {
             let keys: Set<String> = ["blocks", "artifacts", "sources", "model", "status", "error", "durationMs", "stats", "edited", "createdAt", "mode"]
@@ -611,6 +614,7 @@ final class Syncer {
         }
         d["sources"] = asDicts(w["sources"]).map(sourceFromWeb)
         if let m = w["mode"] as? String { d["mode"] = m }
+        if let f = w["followUps"] as? [String] { d["followUps"] = f }
         if let c = w["cmp"] as? Dict, let g = c["group"] as? String {
             var o: Dict = ["group": g, "lane": c["lane"] as? Int ?? 0]
             if let p = c["providerId"] as? String { o["providerId"] = p }

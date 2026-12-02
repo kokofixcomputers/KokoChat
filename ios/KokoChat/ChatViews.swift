@@ -402,6 +402,16 @@ struct MessageView: View {
                 .padding(.horizontal, 14).padding(.vertical, 11).background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.red.opacity(0.3)))
             }
             if message.status == "stopped" { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
+            if isLast, message.status == "done", let f = message.followUps, !f.isEmpty, !store.running.contains(chatId) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(f, id: \.self) { q in
+                        Button { store.send(chatId: chatId, text: q, attachments: []) } label: {
+                            Text(q).font(.subheadline).foregroundStyle(.primary).multilineTextAlignment(.leading).padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(Theme.surface, in: Capsule()).overlay(Capsule().stroke(Theme.line))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
             if message.status != "streaming" {
                 PluginSlot(slot: "message.below", key: "mb:\(message.id)", data: { pluginMsg }, sig: pluginSig)
                 footer

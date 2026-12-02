@@ -360,6 +360,9 @@ struct ToolsView: View {
                 Picker("Depth", selection: $store.settings.searchDepth) { Text("Basic").tag("basic"); Text("Advanced").tag("advanced") }
                 Stepper("Results: \(store.settings.maxResults)", value: $store.settings.maxResults, in: 1...10)
             }
+            Section(footer: Text("After each reply the model suggests a few questions you can tap. Uses one extra short request per reply.")) {
+                Toggle("Follow-up suggestions", isOn: $store.settings.followUps)
+            }
             Section(header: Text("Artifacts"), footer: Text("Web pages, SVGs, diagrams, documents and code files the AI makes open in their own view.")) {
                 Toggle("Enable artifacts", isOn: $store.settings.artifactsEnabled)
             }

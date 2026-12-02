@@ -197,6 +197,7 @@ struct Message: Codable, Identifiable, Hashable {
     var tokensOut: Int?
     var edited: Bool = false
     var cmd: CmdInfo?
+    var followUps: [String]?  // suggested next questions (latest reply only)
     var alts: [Message]?      // earlier versions of this reply (regenerate keeps them)
     var cmp: CmpInfo?        // compare mode: one lane per model
     var mode: String?        // "research"
@@ -327,6 +328,7 @@ struct Settings: Codable {
     var mcpServers: [McpServer] = []
     var priceOverrides: [String: [Double]] = [:]
     var deepResearch = false
+    var followUps = true
     var githubEnabled = false
     var wikipediaEnabled = false
     var hfEnabled = false

@@ -828,6 +828,10 @@ function General() {
       {isDesktop() && <QuickAskSettings />}
       <FilesSettings />
       <section className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface/50 p-4">
+        <div><div className="text-sm font-medium">Follow-up suggestions</div><div className="text-xs text-muted">After each reply, the model suggests a few questions you can tap to ask next. Uses one extra short request per reply.</div></div>
+        <Toggle on={settings.followUps !== false} onChange={(b) => setSettings({ followUps: b })} />
+      </section>
+      <section className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface/50 p-4">
         <div><div className="text-sm font-medium">Reply measurements</div><div className="text-xs text-muted">For power users. Shows time to first token and tokens per second under each new reply; select them for token counts, timings and cost. A ~ marks an estimate.</div></div>
         <Toggle on={!!settings.replyStats} onChange={(b) => setSettings({ replyStats: b })} />
       </section>

@@ -634,6 +634,37 @@ export async function generateTitle(p: Provider, model: string, history: Message
   } catch { return null }
 }
 
+/** Suggest a few short questions the user might ask next. Returns [] when the model does not give clean JSON. */
+export async function generateFollowUps(p: Provider, model: string, history: Message[], signal?: AbortSignal): Promise<string[]> {
+  const convo = history
+    .slice(-6)
+    .map((m) => (m.role === 'user' ? `User: ${m.text ?? '(image)'}` : `Assistant: ${assistantText(m)}`))
+    .join('\n\n')
+    .slice(-4000)
+  const instructions = [
+    'You suggest follow-up questions a user could ask next in a chat. Write exactly 3 short questions (under 10 words each), written from the user\'s point of view, that continue naturally from the conversation.',
+    'STRICT OUTPUT RULES:',
+    '- Output ONLY a JSON array of strings, like ["question 1","question 2","question 3"].',
+    '- Do NOT write anything before or after it: no "Sure", no "Here is your JSON", no "What else can I do for you", no markdown, no code fences, no explanation.',
+    '- Your whole reply must be parseable by JSON.parse.',
+  ].join('\n')
+  try {
+    return parseFollowUps(await completeText(p, model, instructions, `Conversation:\n\n${convo}\n\nJSON array:`, signal))
+  } catch { return [] }
+}
+
+/** Pull the array of questions out of a reply, even if the model wrapped it in chatter or a code fence. */
+export function parseFollowUps(raw: string): string[] {
+  const s = raw.replace(/<think>[\s\S]*?<\/think>/g, '')
+  const a = s.indexOf('['), b = s.lastIndexOf(']')
+  if (a < 0 || b <= a) return []
+  try {
+    const v = JSON.parse(s.slice(a, b + 1))
+    if (!Array.isArray(v)) return []
+    return v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter((x) => x.length > 2 && x.length <= 140).slice(0, 4)
+  } catch { return [] }
+}
+
 const PREAMBLE = /^(here\b|here's|sure\b|okay\b|ok\b|certainly|of course|current title|title options?|options?\b|suggest|a few|some title|possible titles?|i('d| would)|the title|this (chat|conversation))/i
 
 /** Pull a single clean title out of whatever the model returned. */

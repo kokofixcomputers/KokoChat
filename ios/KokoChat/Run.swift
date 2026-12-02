@@ -369,7 +369,7 @@ extension Store {
             touch(chatId)
             if status == "done" {
                 if let m = chat(chatId)?.messages.first(where: { $0.id == msgId }) { host.emit("message:done", ["chatId": chatId, "message": ["id": m.id, "text": m.plainText, "model": m.model ?? "", "durationMs": m.durationMs ?? 0]]) }
-                if !lane { Task { await generateTitle(chatId) } }
+                if !lane { Task { await generateTitle(chatId); await generateFollowUps(chatId, msgId) } }
             }
             if !lane { sleepAfterTurn(chatId) }
         }
@@ -442,6 +442,35 @@ extension Store {
         chats[ci].title = String(clean)
         chats[ci].titled = true
         touch(chatId)
+    }
+
+    // MARK: Follow-up suggestions
+
+    /// Ask the model for a few next questions as a bare JSON array and attach them to the newest reply.
+    func generateFollowUps(_ chatId: String, _ msgId: String) async {
+        guard settings.followUps, let chat = chat(chatId), chat.messages.last?.id == msgId,
+              let p = effectiveProvider(for: chat), let model = effectiveModel(for: chat, provider: p) else { return }
+        let convo = chat.messages.suffix(6).map { ($0.role == "user" ? "User: " : "Assistant: ") + String(($0.role == "user" ? ($0.text ?? "(image)") : $0.plainText).prefix(1200)) }.joined(separator: "\n\n")
+        let system = """
+        You suggest follow-up questions a user could ask next in a chat. Write exactly 3 short questions (under 10 words each), written from the user's point of view, that continue naturally from the conversation.
+        STRICT OUTPUT RULES:
+        - Output ONLY a JSON array of strings, like ["question 1","question 2","question 3"].
+        - Do NOT write anything before or after it: no "Sure", no "Here is your JSON", no "What else can I do for you", no markdown, no code fences, no explanation.
+        - Your whole reply must be parseable by JSON.parse.
+        """
+        guard let raw = try? await completeText(p, model: model, system: system, prompt: "Conversation:\n\n\(convo)\n\nJSON array:") else { return }
+        let q = Store.parseFollowUps(raw)
+        guard !q.isEmpty, let ci = chatIndex(chatId), chats[ci].messages.last?.id == msgId, let mi = chats[ci].messages.indices.last else { return }
+        chats[ci].messages[mi].followUps = q
+        touch(chatId)
+    }
+
+    /// Pull the array out of a reply even when the model wrapped it in chatter or a code fence.
+    nonisolated static func parseFollowUps(_ raw: String) -> [String] {
+        let s = raw.replacingOccurrences(of: "<think>[\\s\\S]*?</think>", with: "", options: .regularExpression)
+        guard let a = s.firstIndex(of: "["), let b = s.lastIndex(of: "]"), a < b,
+              let arr = try? JSONSerialization.jsonObject(with: Data(s[a...b].utf8)) as? [Any] else { return [] }
+        return arr.compactMap { $0 as? String }.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 2 && $0.count <= 140 }.prefix(4).map { $0 }
     }
 
     // MARK: Tools

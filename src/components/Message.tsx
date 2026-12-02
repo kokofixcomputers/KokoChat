@@ -54,6 +54,17 @@ function Editor({ value, onChange, onCancel, onSave, children, className }: {
 const primary = 'h-8 rounded-full bg-fg px-3.5 text-[13px] font-medium text-bg disabled:opacity-40'
 const secondary = 'h-8 rounded-full bg-fg/8 px-3.5 text-[13px] font-medium hover:bg-fg/12 disabled:opacity-40'
 
+function FollowUps({ items }: { items: string[] }) {
+  const send = useStore((s) => s.send)
+  return (
+    <div className="anim-fade-up flex flex-wrap gap-2 pt-1">
+      {items.map((q) => (
+        <button key={q} onClick={() => void send(q, [])} className="max-w-full rounded-full border border-line bg-surface/60 px-3.5 py-1.5 text-left text-[13px] text-muted transition hover:border-accent/50 hover:text-fg active:scale-[0.98]">{q}</button>
+      ))}
+    </div>
+  )
+}
+
 export const MessageView = memo(function MessageView({ chatId, m, last, latestUser, readOnly, sharedPreset }: { chatId: string; m: Msg; last: boolean; latestUser: boolean; readOnly?: boolean; sharedPreset?: string }) {
   const setPanel = useStore((s) => s.setPanel)
   const regenerate = useStore((s) => s.regenerate)
@@ -267,6 +278,7 @@ export const MessageView = memo(function MessageView({ chatId, m, last, latestUs
           <PluginSlot name="message.footer" data={pluginMsg} className="ml-2 flex items-center gap-2 text-xs text-faint" />
         </div>
       )}
+      {last && !readOnly && !streaming && !!m.followUps?.length && <FollowUps items={m.followUps} />}
       {readOnly && (allText || m.model) && <div className="-ml-2 flex items-center">{allText && <CopyButton text={allText} />}{modelLabel}</div>}
       {streaming && !readOnly && (
         <div className="-ml-2 flex items-center">

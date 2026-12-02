@@ -23,7 +23,7 @@ import { emitPluginEvent, hasBeforeSend, runBeforeSend } from './lib/plugins'
 import { MAIN_AGENT_PROMPT, SUB_AGENT_PROMPT, childrenOf, deliverPending, reportsText, trackRun } from './lib/agents'
 import { uid } from './lib/utils'
 import { toast } from './lib/toast'
-import { runAssistant, generateTitle } from './lib/llm'
+import { runAssistant, generateTitle, generateFollowUps } from './lib/llm'
 import { canCompact, contextWindowFor, estimateContext, runCompaction } from './lib/context'
 import { resolveForModel } from './lib/lanes'
 import { setMcpPersist } from './lib/mcpAuth'
@@ -71,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   compare: { enabled: false, models: [] },
   deepResearch: false,
+  followUps: true,
   sandbox: { enabled: false, apiKey: '', idleMinutes: 10, ttlHours: 8, snapshotId: '', sleepAfterTurn: true },
   autoCompact: true,
   replyStats: false,
@@ -375,6 +376,12 @@ export const useStore = create<State>()(
           const t = await generateTitle(provider, model, [...history, draft])
           // not if you renamed the chat yourself while the name was being written
           if (t && get().chats.find((c) => c.id === chatId)?.title === c2.title) get().renameChat(chatId, t)
+        }
+        // follow-up suggestions under the newest reply
+        if (draft.status === 'done' && !isLane && get().settings.followUps && get().chats.find((c) => c.id === chatId)?.mode !== 'code' && !get().chats.find((c) => c.id === chatId)?.sub) {
+          const q = await generateFollowUps(provider, model, [...history, draft])
+          const cur = get().chats.find((c) => c.id === chatId)
+          if (q.length && cur?.messages.at(-1)?.id === draft.id) patchChat(chatId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === draft.id ? { ...m, followUps: q } : m)) }))
         }
       }
 
