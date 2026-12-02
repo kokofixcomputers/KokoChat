@@ -544,30 +544,33 @@ struct ComposerView: View {
                     } }.padding(.horizontal, 12).padding(.top, 8)
                 }
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                Menu {
-                    Button { showPhotos = true } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
-                    Button { showFiles = true } label: { Label("Files (text, code, PDF)", systemImage: "doc") }
-                    Divider()
-                    Toggle(isOn: Binding(get: { store.settings.searchEnabled }, set: { store.settings.searchEnabled = $0; store.saveSettings() })) { Label("Web search", systemImage: "globe") }
-                    Picker("Reasoning effort", selection: Binding(get: { store.settings.effort }, set: { store.settings.effort = $0; store.saveSettings() })) {
-                        ForEach(Effort.allCases) { Text($0.label).tag($0) }
+            VStack(spacing: 6) {
+                TextField("Message", text: $text, axis: .vertical).lineLimit(1...8).focused($focused)
+                    .padding(.horizontal, 14).padding(.top, 12)
+                HStack(spacing: 6) {
+                    Menu {
+                        Button { showPhotos = true } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
+                        Button { showFiles = true } label: { Label("Files (text, code, PDF)", systemImage: "doc") }
+                    } label: { chip("plus", nil, false) }
+                    Button { store.settings.searchEnabled.toggle(); store.saveSettings() } label: { chip("globe", "Search", store.settings.searchEnabled) }.buttonStyle(.plain)
+                    Menu {
+                        Picker("Reasoning effort", selection: Binding(get: { store.settings.effort }, set: { store.settings.effort = $0; store.saveSettings() })) {
+                            ForEach(Effort.allCases) { Text($0.label).tag($0) }
+                        }
+                    } label: { chip("brain", store.settings.effort == .auto ? nil : store.settings.effort.label, store.settings.effort != .auto) }
+                    Spacer()
+                    Button { dictation.toggle { text = $0 } } label: { Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic").font(.system(size: dictation.listening ? 26 : 19)).foregroundStyle(dictation.listening ? .red : .secondary).frame(width: 34, height: 34) }
+                    if running {
+                        Button { if let chatId { store.stop(chatId) } } label: { Image(systemName: "stop.circle.fill").font(.system(size: 32)) }
+                    } else {
+                        Button { submit() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 32)) }.disabled(!canSend)
                     }
-                } label: { Image(systemName: "plus.circle.fill").font(.system(size: 30)).foregroundStyle(.secondary) }
-                HStack(alignment: .bottom) {
-                    TextField("Message", text: $text, axis: .vertical).lineLimit(1...8).focused($focused).padding(.vertical, 8).padding(.leading, 4)
-                    Button { dictation.toggle { text = $0 } } label: { Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic").font(.system(size: dictation.listening ? 26 : 20)).foregroundStyle(dictation.listening ? .red : .secondary) }.padding(.bottom, 6)
                 }
-                .padding(.horizontal, 10)
-                .background(Color.secondary.opacity(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                if running {
-                    Button { if let chatId { store.stop(chatId) } } label: { Image(systemName: "stop.circle.fill").font(.system(size: 34)) }
-                } else {
-                    Button { submit() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 34)) }.disabled(!canSend)
-                }
+                .padding(.horizontal, 8).padding(.bottom, 8)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Color.secondary.opacity(0.13), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.horizontal, 10).padding(.vertical, 8)
         }
         .background(.bar)
         .onReceive(NotificationCenter.default.publisher(for: .kokoInsert)) { n in if let s = n.object as? String { text = s; focused = true } }
@@ -593,6 +596,16 @@ struct ComposerView: View {
             Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    func chip(_ icon: String, _ label: String?, _ on: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 15, weight: .medium))
+            if let label { Text(label).font(.footnote.weight(.medium)) }
+        }
+        .foregroundStyle(on ? Color.accentColor : .secondary)
+        .padding(.horizontal, label == nil ? 8 : 10).frame(height: 32)
+        .background(on ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
     }
 
     func submit() {
