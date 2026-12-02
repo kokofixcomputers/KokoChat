@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		01F58F4312F884A9BD060BE3 /* o4-mini-deepresearch.webp in Resources */ = {isa = PBXBuildFile; fileRef = AE1095CFCC863DFAEC4CF84E /* o4-mini-deepresearch.webp */; };
+		028F064ABEA93C4C9F0FA97B /* PromptViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDB332EA2584DE51FE7B7E3 /* PromptViews.swift */; };
 		028F5D9E39B0BA358B64399C /* o4-mini-deep-research.webp in Resources */ = {isa = PBXBuildFile; fileRef = E4A58A8D2BD8760EE4D64441 /* o4-mini-deep-research.webp */; };
 		02EA7F9EB91AF9FF9109665F /* gpt-image-2.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6A6B3EFA3CD653B6EB76F89D /* gpt-image-2.webp */; };
 		03346519C635D6A0FDC581BA /* tts-1-hd.webp in Resources */ = {isa = PBXBuildFile; fileRef = CAE7A29E9E271A0CAC783CAE /* tts-1-hd.webp */; };
@@ -245,6 +246,7 @@
 		AC921F58004FB90C442040B4 /* whisper-1.webp */ = {isa = PBXFileReference; path = "whisper-1.webp"; sourceTree = "<group>"; };
 		ACF0B137941663ECF0F8F852 /* gpt-5.1-codex.webp */ = {isa = PBXFileReference; path = "gpt-5.1-codex.webp"; sourceTree = "<group>"; };
 		AD7BD2EF00C35AC7DE4B0EDB /* gpt-image-1.5.webp */ = {isa = PBXFileReference; path = "gpt-image-1.5.webp"; sourceTree = "<group>"; };
+		ADDB332EA2584DE51FE7B7E3 /* PromptViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptViews.swift; sourceTree = "<group>"; };
 		AE1095CFCC863DFAEC4CF84E /* o4-mini-deepresearch.webp */ = {isa = PBXFileReference; path = "o4-mini-deepresearch.webp"; sourceTree = "<group>"; };
 		AEDFFFA3FAF49489E970CD3D /* davinci-002.webp */ = {isa = PBXFileReference; path = "davinci-002.webp"; sourceTree = "<group>"; };
 		B0D608CF5F05648F75015F5E /* grok-3.webp */ = {isa = PBXFileReference; path = "grok-3.webp"; sourceTree = "<group>"; };
@@ -315,6 +317,7 @@
 				856770C4ABBD4F3849EF6B35 /* Info.plist */,
 				2AC6AA75A9AC6F2A159B5FDC /* Markdown.swift */,
 				AC5FF86C0B9A33815B411734 /* Models.swift */,
+				ADDB332EA2584DE51FE7B7E3 /* PromptViews.swift */,
 				1D48CF27474DCBA2C4BA00A9 /* Run.swift */,
 				13BCE1E3978994B2FDD26D2D /* SettingsViews.swift */,
 				6C9F0B579DB8270CF69EED73 /* Store.swift */,
@@ -660,6 +663,7 @@
 				1D6DEEC28740CAFF532AB310 /* Engine.swift in Sources */,
 				7D06903BC99B610E8061E428 /* Markdown.swift in Sources */,
 				86D8C86984810702733E6F6B /* Models.swift in Sources */,
+				028F064ABEA93C4C9F0FA97B /* PromptViews.swift in Sources */,
 				E0EA74C799BF79FB412EFED1 /* Run.swift in Sources */,
 				9545FAD4F7C67B4C40860232 /* SettingsViews.swift in Sources */,
 				F51BE9F3C239955E671EE55F /* Store.swift in Sources */,

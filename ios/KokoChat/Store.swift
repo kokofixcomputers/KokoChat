@@ -55,6 +55,9 @@ final class Store {
         if let d = try? Data(contentsOf: Persistence.stateFile), let s = try? JSONDecoder().decode(AppState.self, from: d) {
             providers = s.providers; projects = s.projects; memories = s.memories; prompts = s.prompts; usage = s.usage
         }
+        for i in prompts.indices where prompts[i].fields == nil {
+            if let d = DEFAULT_PROMPTS.first(where: { $0.id == prompts[i].id }), d.fields != nil { prompts[i].fields = d.fields; prompts[i].text = d.text }
+        }
         if let d = try? Data(contentsOf: Persistence.root.appendingPathComponent("settings.json")) { settings = Settings.load(d) }
         let files = (try? FileManager.default.contentsOfDirectory(at: Persistence.chatsDir, includingPropertiesForKeys: nil)) ?? []
         var loaded: [Chat] = []

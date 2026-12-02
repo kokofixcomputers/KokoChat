@@ -320,7 +320,8 @@ struct MessageView: View {
                     Label(a.name, systemImage: "doc.text").font(.footnote).padding(8).background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
                 }
             }
-            if let t = message.text, !t.isEmpty {
+            if let c = message.cmd, !message.edited { CmdBubble(cmd: c).font(bodyFont(store.settings, 16)) }
+            else if let t = message.text, !t.isEmpty {
                 Text(t).font(bodyFont(store.settings, 16)).textSelection(.enabled)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Theme.surface2, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 8, topTrailingRadius: 22, style: .continuous))
@@ -580,10 +581,11 @@ struct ComposerView: View {
     @State private var showFiles = false
     @State private var showCamera = false
     @State private var dictation = Dictation()
+    @State private var cmd: CmdState?
     @FocusState private var focused: Bool
 
     var running: Bool { chatId.map { store.running.contains($0) } ?? false }
-    var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
+    var canSend: Bool { cmd != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
 
     var suggestions: [Prompt] {
         guard text.hasPrefix("/"), !text.contains(" ") else { return [] }
@@ -596,7 +598,7 @@ struct ComposerView: View {
             if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack { ForEach(suggestions) { p in
-                        Button { text = "/\(p.slash) " } label: { VStack(alignment: .leading, spacing: 0) { Text(p.name).font(.footnote.weight(.medium)); Text("/\(p.slash)").font(.caption2).foregroundStyle(.secondary) }.padding(.horizontal, 12).padding(.vertical, 6).background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain)
+                        Button { cmd = CmdState(prompt: p); text = "" } label: { VStack(alignment: .leading, spacing: 0) { Text(p.name).font(.footnote.weight(.medium)); Text("/\(p.slash)").font(.caption2).foregroundStyle(.secondary) }.padding(.horizontal, 12).padding(.vertical, 6).background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain)
                     } }.padding(.horizontal, 12).padding(.top, 8)
                 }
             }
@@ -612,7 +614,8 @@ struct ComposerView: View {
                 }
             }
             VStack(spacing: 6) {
-                TextField("Message", text: $text, axis: .vertical).lineLimit(1...8).focused($focused)
+                if cmd != nil { CommandPanel(state: Binding(get: { cmd ?? CmdState(prompt: Prompt(name: "", slash: "", text: "")) }, set: { cmd = $0 }), onClose: { cmd = nil }).padding(.horizontal, 8).padding(.top, 8) }
+                TextField(cmd == nil ? "Message" : "Add your text…", text: $text, axis: .vertical).lineLimit(1...8).focused($focused)
                     .padding(.horizontal, 14).padding(.top, 12)
                 HStack(spacing: 6) {
                     Menu {
@@ -641,6 +644,9 @@ struct ComposerView: View {
         }
         .background(Theme.bg)
         .onReceive(NotificationCenter.default.publisher(for: .kokoInsert)) { n in if let s = n.object as? String { text = s; focused = true } }
+        .onChange(of: text) { _, t in
+            if cmd == nil, t.hasPrefix("/"), t.hasSuffix(" "), t.dropFirst().dropLast().allSatisfy({ !$0.isWhitespace }), let p = store.prompts.first(where: { $0.slash == t.dropFirst().dropLast().lowercased() }) { cmd = CmdState(prompt: p); text = "" }
+        }
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 6, matching: .images)
         .onChange(of: photoItems) { _, items in
             Task {
@@ -681,8 +687,12 @@ struct ComposerView: View {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if store.providers.isEmpty { store.note("Add a provider in Settings first"); return }
         let id = chatId ?? store.newChat().id
-        store.send(chatId: id, text: t, attachments: attachments)
-        text = ""; attachments = []
+        if let c = cmd {
+            var vals: [String: String] = [:]
+            for f in PromptEngine.fields(c.prompt.text, c.prompt.fields) { vals[f.key] = (c.values[f.key] ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? f.def : c.values[f.key]! }
+            store.send(chatId: id, text: "", attachments: attachments, cmd: CmdInfo(slash: c.prompt.slash, name: c.prompt.name, input: t, fields: vals.filter { !$0.value.isEmpty }), prompt: c.prompt)
+        } else { store.send(chatId: id, text: t, attachments: attachments) }
+        text = ""; attachments = []; cmd = nil
         if store.settings.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     }
 }

@@ -182,6 +182,7 @@ struct Message: Codable, Identifiable, Hashable {
     var tokensIn: Int?
     var tokensOut: Int?
     var edited: Bool = false
+    var cmd: CmdInfo?
 
     var plainText: String {
         if role == "user" { return text ?? "" }
@@ -219,13 +220,28 @@ struct Memory: Codable, Identifiable, Hashable {
     var source: String = "user"   // user | ai
 }
 
-struct PromptField: Hashable { var key: String; var def: String }
+struct PromptFieldMeta: Codable, Hashable {
+    var kind: String?          // "text" | "select"
+    var options: [String]?
+    var def: String?
+}
+
+struct PromptField: Hashable { var key: String; var def: String; var kind: String; var options: [String] }
 
 struct Prompt: Codable, Identifiable, Hashable {
     var id: String = uid()
     var name: String
     var slash: String
     var text: String
+    var fields: [String: PromptFieldMeta]?
+}
+
+/// A message written with a slash command: shown as a command chip plus what was typed.
+struct CmdInfo: Codable, Hashable {
+    var slash: String
+    var name: String
+    var input: String
+    var fields: [String: String] = [:]
 }
 
 struct UsageRecord: Codable, Identifiable, Hashable {
@@ -295,59 +311,77 @@ let ACCENTS: [(String, String)] = [("green", "10a37f"), ("blue", "3b82f6"), ("vi
 
 let DEFAULT_PROMPTS: [Prompt] = [
     Prompt(id: "p-summarize", name: "Summarize", slash: "summarize", text: "Summarize the following in a few clear bullet points, then give a one-sentence takeaway:\n\n{text}"),
-    Prompt(id: "p-translate", name: "Translate", slash: "translate", text: "Translate the following to {language: English}. Keep the tone and formatting, and only output the translation:\n\n{text}"),
+    Prompt(id: "p-translate", name: "Translate", slash: "translate", text: "Translate the following to {language}. Keep the tone and formatting, and only output the translation:\n\n{text}", fields: ["language": PromptFieldMeta(kind: "select", options: ["English", "Spanish", "French", "German", "Italian", "Portuguese", "Japanese", "Korean", "Chinese"], def: "English")]),
     Prompt(id: "p-explain", name: "Explain simply", slash: "eli5", text: "Explain this simply, as if to a curious 12-year-old, with one good analogy:\n\n{text}"),
     Prompt(id: "p-grammar", name: "Fix grammar and style", slash: "fix", text: "Fix the grammar, spelling and clarity of the text below without changing its meaning. Return only the improved text:\n\n{text}"),
     Prompt(id: "p-review", name: "Code review", slash: "review", text: "Review this code like a careful senior engineer. List real bugs first, then risks, then small improvements, each with a short fix:\n\n{text}"),
-    Prompt(id: "p-email", name: "Write an email", slash: "email", text: "Write a concise, {tone: polite} email about the following. Give a subject line and the body:\n\n{text}"),
+    Prompt(id: "p-email", name: "Write an email", slash: "email", text: "Write a concise, {tone} email about the following. Give a subject line and the body:\n\n{text}", fields: ["tone": PromptFieldMeta(kind: "select", options: ["polite", "friendly", "formal", "direct", "apologetic"], def: "polite")]),
+    Prompt(id: "p-currency", name: "Convert currency", slash: "convert", text: "Convert {amount} from {from} to {to}. Use a recent exchange rate (search for it if you can), show the rate and the date it is from, and give the result.", fields: ["amount": PromptFieldMeta(kind: "text", def: "100"), "from": PromptFieldMeta(kind: "select", options: ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "CNY", "INR"], def: "USD"), "to": PromptFieldMeta(kind: "select", options: ["EUR", "USD", "GBP", "CAD", "AUD", "JPY", "CHF", "CNY", "INR"], def: "EUR")]),
     Prompt(id: "p-prosCons", name: "Pros and cons", slash: "proscons", text: "Give a balanced list of pros and cons for the following, then a short recommendation:\n\n{text}"),
-    Prompt(id: "p-brainstorm", name: "Brainstorm ideas", slash: "ideas", text: "Brainstorm {count: 10} varied, specific ideas for the following. Group them and mark the three most promising:\n\n{text}"),
+    Prompt(id: "p-brainstorm", name: "Brainstorm ideas", slash: "ideas", text: "Brainstorm {count} varied, specific ideas for the following. Group them and mark the three most promising:\n\n{text}", fields: ["count": PromptFieldMeta(kind: "select", options: ["5", "10", "20"], def: "10")]),
 ]
 
-/// "{text}" is what you type under the command; "{name: default}" is any other field (filled with its default on the phone, or asked for).
+/// "{text}" is where your own message goes; every other {name} or {name: default} is a field you fill in or pick.
 enum PromptEngine {
-    static let fieldRx = try! NSRegularExpression(pattern: "\\{\\s*([a-zA-Z_][\\w-]*)\\s*(?::([^{}]*))?\\}")
+    static let fieldRx = try! NSRegularExpression(pattern: "\\{\\{?\\s*([a-zA-Z_][\\w-]*)\\s*(?:[|:]([^{}]*))?\\}\\}?")
+    static let reserved: Set<String> = ["text", "input", "date"]
 
-    static func fields(_ text: String) -> [PromptField] {
+    static func fields(_ text: String, _ meta: [String: PromptFieldMeta]? = nil) -> [PromptField] {
         var out: [PromptField] = []
         let ns = text as NSString
         for m in fieldRx.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let key = ns.substring(with: m.range(at: 1))
-            if key == "text" || key == "input" || key == "date" || out.contains(where: { $0.key == key }) { continue }
-            let def = m.range(at: 2).location != NSNotFound ? ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces) : ""
-            out.append(PromptField(key: key, def: def))
+            if reserved.contains(key) || out.contains(where: { $0.key == key }) { continue }
+            let tokDef = m.range(at: 2).location != NSNotFound ? ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces) : ""
+            let mt = meta?[key]
+            let select = mt?.kind == "select"
+            let options = select ? (mt?.options ?? []).filter { !$0.isEmpty } : []
+            var def = (mt?.def ?? tokDef).trimmingCharacters(in: .whitespaces)
+            if def.isEmpty && select { def = options.first ?? "" }
+            out.append(PromptField(key: key, def: def, kind: select ? "select" : "text", options: options))
         }
         return out
     }
 
-    static func usesInput(_ text: String) -> Bool { text.contains("{text") || text.contains("{input") }
+    static func usesInput(_ text: String) -> Bool {
+        let ns = text as NSString
+        return fieldRx.matches(in: text, range: NSRange(location: 0, length: ns.length)).contains { ["text", "input"].contains(ns.substring(with: $0.range(at: 1))) }
+    }
 
-    static func fill(_ text: String, input: String, fields: [String: String] = [:]) -> String {
+    private static func render(_ text: String, main: String, values: [String: String], meta: [String: PromptFieldMeta]?) -> String {
+        let defs = Dictionary(uniqueKeysWithValues: fields(text, meta).map { ($0.key, $0.def) })
         let ns = text as NSString
         var out = ""
         var last = 0
         for m in fieldRx.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
             let key = ns.substring(with: m.range(at: 1))
-            let def = m.range(at: 2).location != NSNotFound ? ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces) : ""
-            if key == "text" || key == "input" { out += input.isEmpty ? def : input }
+            let tokDef = m.range(at: 2).location != NSNotFound ? ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces) : ""
+            if key == "text" || key == "input" { out += main.isEmpty ? tokDef : main }
             else if key == "date" { out += Date().formatted(date: .complete, time: .omitted) }
-            else { let v = (fields[key] ?? "").trimmingCharacters(in: .whitespaces); out += v.isEmpty ? def : v }
+            else { let v = (values[key] ?? "").trimmingCharacters(in: .whitespaces); out += v.isEmpty ? (defs[key] ?? tokDef) : v }
             last = m.range.location + m.range.length
         }
-        out += ns.substring(from: last)
-        if !usesInput(text) && !input.isEmpty { out += "\n\n" + input }
-        return out
+        return out + ns.substring(from: last)
     }
 
-    /// "/translate bonjour" becomes the filled-in prompt.
-    static func expand(_ text: String, prompts: [Prompt]) -> String? {
+    static func fill(_ p: Prompt, input: String, values: [String: String] = [:]) -> String {
+        let filled = render(p.text, main: input, values: values, meta: p.fields)
+        return usesInput(p.text) ? filled : input.isEmpty ? filled : "\(filled)\n\n\(input)"
+    }
+
+    /// A one-line look for the command box: your fields filled in, the text slot shown as an ellipsis.
+    static func preview(_ p: Prompt, values: [String: String] = [:]) -> String {
+        render(p.text, main: "…", values: values, meta: p.fields).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// "/translate bonjour" -> the prompt and what followed it.
+    static func parse(_ text: String, prompts: [Prompt]) -> (Prompt, String)? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.hasPrefix("/") else { return nil }
         let body = t.dropFirst()
         let slash = String(body.prefix { !$0.isWhitespace }).lowercased()
         guard let p = prompts.first(where: { $0.slash == slash }) else { return nil }
-        let input = String(body.dropFirst(slash.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return fill(p.text, input: input)
+        return (p, String(body.dropFirst(slash.count)).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }

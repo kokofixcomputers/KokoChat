@@ -78,14 +78,20 @@ extension Store {
 
     // MARK: Sending
 
-    func send(chatId: String, text: String, attachments: [Attachment]) {
+    func send(chatId: String, text: String, attachments: [Attachment], cmd: CmdInfo? = nil, prompt: Prompt? = nil) {
         guard let ci = chatIndex(chatId), !running.contains(chatId) else { return }
         var shown = text
-        if let expanded = PromptEngine.expand(text, prompts: prompts) { shown = expanded }
+        var info = cmd
+        if let p = prompt, let c = cmd { shown = PromptEngine.fill(p, input: c.input, values: c.fields) }
+        else if let (p, input) = PromptEngine.parse(text, prompts: prompts) {
+            shown = PromptEngine.fill(p, input: input)
+            info = CmdInfo(slash: p.slash, name: p.name, input: input)
+        }
         var u = Message(role: "user", text: shown)
+        u.cmd = info
         u.attachments = attachments
         chats[ci].messages.append(u)
-        if chats[ci].title == "New chat" { chats[ci].title = String(shown.prefix(40)) }
+        if chats[ci].title == "New chat" { chats[ci].title = String((info?.input.isEmpty == false ? info!.input : info?.name ?? shown).prefix(40)) }
         touch(chatId)
         startRun(chatId)
     }

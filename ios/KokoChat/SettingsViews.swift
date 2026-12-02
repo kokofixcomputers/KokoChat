@@ -381,7 +381,7 @@ struct PromptsView: View {
         List {
             Section(footer: Text("Type /command in the message box. Use {text} for what you type after the command, and {name: default} for other fields.")) {
                 ForEach(store.prompts) { p in
-                    Button { editing = p } label: { VStack(alignment: .leading) { Text(p.name).foregroundStyle(.primary); Text("/\(p.slash)").font(.caption).foregroundStyle(.secondary) } }
+                    Button { editing = p } label: { VStack(alignment: .leading, spacing: 3) { HStack(spacing: 8) { SlashChip(slash: p.slash); Text(p.name).foregroundStyle(.primary) }; Text(PromptEngine.preview(p)).font(.caption).foregroundStyle(.secondary).lineLimit(2) } }
                 }.onDelete { store.prompts.remove(atOffsets: $0); store.touchState() }
             }
             Button("Restore default prompts") {
@@ -392,32 +392,6 @@ struct PromptsView: View {
         .navigationTitle("Prompts")
         .toolbar { Button { editing = Prompt(name: "", slash: "", text: "{text}") } label: { Image(systemName: "plus") } }
         .sheet(item: $editing) { p in PromptEditor(prompt: p) }
-    }
-}
-
-struct PromptEditor: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State var prompt: Prompt
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Name", text: $prompt.name)
-                HStack { Text("/"); TextField("command", text: $prompt.slash).textInputAutocapitalization(.never).autocorrectionDisabled() }
-                Section("Prompt") { TextEditor(text: $prompt.text).frame(minHeight: 180) }
-            }
-            .navigationTitle("Prompt").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") {
-                    var p = prompt
-                    p.slash = p.slash.lowercased().replacingOccurrences(of: "[^a-z0-9-]", with: "", options: .regularExpression)
-                    if p.name.isEmpty { p.name = p.slash }
-                    if let i = store.prompts.firstIndex(where: { $0.id == p.id }) { store.prompts[i] = p } else { store.prompts.append(p) }
-                    store.touchState(); dismiss()
-                }.disabled(prompt.slash.isEmpty) }
-            }
-        }
     }
 }
 
