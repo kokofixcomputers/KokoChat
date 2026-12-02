@@ -156,6 +156,7 @@
 		F51BE9F3C239955E671EE55F /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9F0B579DB8270CF69EED73 /* Store.swift */; };
 		F663CBDCB7B683DD2CD7C581 /* gpt-4.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9FF1135C100BDEEEBB33AF01 /* gpt-4.webp */; };
 		F781A94707D6320A8932B375 /* OneMinAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89485438D0074CE5ECCAB9E9 /* OneMinAuth.swift */; };
+		F91A1A78ECCB98F017135619 /* Google.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF7FB5A715A3F557DB56799 /* Google.swift */; };
 		FAE35AF2783D4B854767F100 /* claude-opus-4-6.webp in Resources */ = {isa = PBXBuildFile; fileRef = 85C431E57FB6AB15E3CF4E68 /* claude-opus-4-6.webp */; };
 		FD2A68EF606E6E1BDDEFE05A /* gpt-4o-mini-audio-preview.webp in Resources */ = {isa = PBXBuildFile; fileRef = 39429F7F0A87D2ACBA7132F6 /* gpt-4o-mini-audio-preview.webp */; };
 		FE67C4924DAFA99951791528 /* gemini-3.1-pro-preview.webp in Resources */ = {isa = PBXBuildFile; fileRef = 24EA934C0154B5E20A023331 /* gemini-3.1-pro-preview.webp */; };
@@ -201,6 +202,7 @@
 		39429F7F0A87D2ACBA7132F6 /* gpt-4o-mini-audio-preview.webp */ = {isa = PBXFileReference; path = "gpt-4o-mini-audio-preview.webp"; sourceTree = "<group>"; };
 		3AEEABAD2FFB7FD5F767C694 /* gpt-5.1-codex-max.webp */ = {isa = PBXFileReference; path = "gpt-5.1-codex-max.webp"; sourceTree = "<group>"; };
 		3C394908CD4A4926FB62DEEC /* gpt-4-turbo-preview.webp */ = {isa = PBXFileReference; path = "gpt-4-turbo-preview.webp"; sourceTree = "<group>"; };
+		3EF7FB5A715A3F557DB56799 /* Google.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Google.swift; sourceTree = "<group>"; };
 		3F3E2877ACE972C5C0D2C366 /* gpt-4o-mini-transcribe.webp */ = {isa = PBXFileReference; path = "gpt-4o-mini-transcribe.webp"; sourceTree = "<group>"; };
 		403570E09F2EECD13C248DDB /* gpt-audio-mini.webp */ = {isa = PBXFileReference; path = "gpt-audio-mini.webp"; sourceTree = "<group>"; };
 		40CD7D5927526FB3582ACE49 /* grok-4-fast-reasoning.webp */ = {isa = PBXFileReference; path = "grok-4-fast-reasoning.webp"; sourceTree = "<group>"; };
@@ -345,6 +347,7 @@
 				BCD14307430807BDDBBA3394 /* dagre.min.js */,
 				2A52597FCFF8101970C15F33 /* Diagram.swift */,
 				13915F1A920373CEB557DBA3 /* Engine.swift */,
+				3EF7FB5A715A3F557DB56799 /* Google.swift */,
 				856770C4ABBD4F3849EF6B35 /* Info.plist */,
 				4B57C2958892CEDF954AF88B /* Integrations.swift */,
 				2AC6AA75A9AC6F2A159B5FDC /* Markdown.swift */,
@@ -706,6 +709,7 @@
 				BFC72AA0896A7529FEF5D7B4 /* ChatViews.swift in Sources */,
 				3419EF475D7CFBE8AACF7266 /* Diagram.swift in Sources */,
 				1D6DEEC28740CAFF532AB310 /* Engine.swift in Sources */,
+				F91A1A78ECCB98F017135619 /* Google.swift in Sources */,
 				5C496212CFA8BE8687308F0C /* Integrations.swift in Sources */,
 				7D06903BC99B610E8061E428 /* Markdown.swift in Sources */,
 				12A350CB777443F3957A0F4D /* Mcp.swift in Sources */,

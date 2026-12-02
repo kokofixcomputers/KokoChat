@@ -311,6 +311,7 @@ final class Syncer {
             sub("huggingface") { $0["enabled"] = s.hfEnabled; $0["token"] = s.hfToken }
             sub("pypi") { $0["enabled"] = s.pypiEnabled }
             sub("npm") { $0["enabled"] = s.npmEnabled }
+            sub("google") { $0["enabled"] = s.googleEnabled; $0["calendar"] = s.googleCalendar; $0["gmail"] = s.googleGmail; $0["drive"] = s.googleDrive }
         }
         nest("compare") { $0["enabled"] = s.compareEnabled; $0["models"] = s.compareModels.map { ["providerId": $0.providerId, "model": $0.model] as Dict } }
         return w
@@ -360,6 +361,7 @@ final class Syncer {
             if let g = i["huggingface"] as? Dict { s.hfEnabled = g["enabled"] as? Bool ?? s.hfEnabled; if let t = g["token"] as? String { s.hfToken = t } }
             if let g = i["pypi"] as? Dict { s.pypiEnabled = g["enabled"] as? Bool ?? s.pypiEnabled }
             if let g = i["npm"] as? Dict { s.npmEnabled = g["enabled"] as? Bool ?? s.npmEnabled }
+            if let g = i["google"] as? Dict { s.googleEnabled = g["enabled"] as? Bool ?? s.googleEnabled; s.googleCalendar = g["calendar"] as? Bool ?? s.googleCalendar; s.googleGmail = g["gmail"] as? Bool ?? s.googleGmail; s.googleDrive = g["drive"] as? Bool ?? s.googleDrive }
         }
         if let c = w["compare"] as? Dict {
             s.compareEnabled = c["enabled"] as? Bool ?? false

@@ -48,12 +48,13 @@ enum Integrations {
         ], prompt: "You can look up and search npm packages (npm_package, npm_search). Check them for current versions, dependencies and TypeScript support instead of guessing.", enabled: { $0.npmEnabled }),
     ]
 
-    @MainActor static func specs(_ s: Settings) -> [ToolSpec] { all.filter { $0.enabled(s) }.flatMap(\.tools) }
-    @MainActor static func prompts(_ s: Settings) -> [String] { all.filter { $0.enabled(s) }.map(\.prompt) }
+    @MainActor static func specs(_ s: Settings) -> [ToolSpec] { all.filter { $0.enabled(s) }.flatMap(\.tools) + (GoogleTools.enabled(s) ? GoogleTools.specs(s) : []) }
+    @MainActor static func prompts(_ s: Settings) -> [String] { all.filter { $0.enabled(s) }.map(\.prompt) + (GoogleTools.enabled(s) ? [GoogleTools.prompt] : []) }
     static func owner(_ tool: String) -> IntegrationDef? { all.first { $0.owns(tool) } }
 
     /// how a call reads to the user
     static func describe(_ tool: String, _ a: [String: Any]) -> (present: String, past: String, subject: String, icon: String)? {
+        if GoogleTools.owns(tool) { return GoogleTools.describe(tool, a) }
         guard let d = owner(tool) else { return nil }
         func s(_ k: String) -> String { (a[k] as? String) ?? "" }
         let repo = GH.parse(s("repo")).map { "\($0.owner)/\($0.repo)" } ?? s("repo")
@@ -76,6 +77,7 @@ enum Integrations {
     }
 
     @MainActor static func run(_ tool: String, _ a: [String: Any], store: Store) async throws -> String {
+        if GoogleTools.owns(tool) { return try await GoogleTools.run(tool, a, store: store) }
         if tool.hasPrefix("github_") { return try await GH.run(tool, a, token: store.settings.githubToken) }
         if tool.hasPrefix("wikipedia_") { return try await Knowledge.wiki(tool, a) }
         if tool.hasPrefix("huggingface_") { return try await Knowledge.hf(tool, a, token: store.settings.hfToken) }
@@ -452,7 +454,8 @@ struct IntegrationsView: View {
                 Toggle("PyPI packages", isOn: $store.settings.pypiEnabled)
                 Toggle("npm packages", isOn: $store.settings.npmEnabled)
             }
-            Section { Text("Notion and Google (Calendar, Gmail, Drive) are available on the website. They need a sign-in flow that isn't built for iOS yet.").font(.footnote).foregroundStyle(.secondary) }
+            GoogleSettingsSection()
+            Section { Text("Notion is available on the website only.").font(.footnote).foregroundStyle(.secondary) }
         }
         .navigationTitle("Integrations")
         .onAppear { gh = store.settings.githubToken; hf = store.settings.hfToken }
@@ -461,5 +464,10 @@ struct IntegrationsView: View {
         .onChange(of: store.settings.wikipediaEnabled) { _, _ in store.saveSettings() }
         .onChange(of: store.settings.pypiEnabled) { _, _ in store.saveSettings() }
         .onChange(of: store.settings.npmEnabled) { _, _ in store.saveSettings() }
+        .onChange(of: store.settings.googleEnabled) { _, _ in store.saveSettings() }
+        .onChange(of: store.settings.googleClientId) { _, _ in store.saveSettings() }
+        .onChange(of: store.settings.googleCalendar) { _, _ in store.saveSettings() }
+        .onChange(of: store.settings.googleGmail) { _, _ in store.saveSettings() }
+        .onChange(of: store.settings.googleDrive) { _, _ in store.saveSettings() }
     }
 }

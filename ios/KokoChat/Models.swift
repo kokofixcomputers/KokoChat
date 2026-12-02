@@ -332,6 +332,11 @@ struct Settings: Codable {
     var hfEnabled = false
     var pypiEnabled = false
     var npmEnabled = false
+    var googleEnabled = false
+    var googleClientId = ""
+    var googleCalendar = true
+    var googleGmail = true
+    var googleDrive = true
     var compareEnabled = false
     var compareModels: [CompareModel] = []
 
