@@ -1,5 +1,47 @@
 import SwiftUI
 
+// MARK: - Model icons
+
+enum ModelIcons {
+    static var cache: [String: UIImage?] = [:]
+    static let family: [(String, String)] = [
+        ("^claude", "claude-opus-4-6"), ("^(gemini|gemma)", "gemini-2.5-pro"), ("^grok", "grok-4-0709"), ("^deepseek", "deepseek-chat"),
+        ("^(qwen|qwq)", "qwen3-max"), ("^(mistral|ministral|magistral|open-mistral|codestral|pixtral)", "mistral-large-latest"),
+        ("^(command|c4ai)", "command-r-08-2024"), ("^gpt-oss", "gpt-oss-120b"), ("^o\\d", "o3"), ("^gpt-5", "gpt-5"), ("^gpt-4", "gpt-4o"), ("^gpt", "gpt-5"),
+    ]
+    static func load(_ name: String) -> UIImage? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "webp", subdirectory: "ModelIcons") ?? Bundle.main.url(forResource: name, withExtension: "webp") else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
+    static func image(for model: String) -> UIImage? {
+        if let c = cache[model] { return c }
+        let m = model.split(separator: "/").last.map(String.init)?.split(separator: ":").first.map(String.init)?.lowercased() ?? model.lowercased()
+        var names = [m]
+        let nodate = m.replacingOccurrences(of: "-\\d{4}-\\d{2}-\\d{2}$|-\\d{8}$", with: "", options: .regularExpression)
+        names.append(nodate)
+        names.append(nodate.replacingOccurrences(of: "-latest$", with: "", options: .regularExpression))
+        if let f = family.first(where: { m.range(of: $0.0, options: .regularExpression) != nil }) { names.append(f.1) }
+        let img = names.lazy.compactMap { load($0) }.first
+        cache[model] = img
+        return img
+    }
+}
+
+struct ModelIconView: View {
+    let model: String
+    let provider: Provider?
+    var size: CGFloat = 26
+    var body: some View {
+        if let img = ModelIcons.image(for: model) {
+            Image(uiImage: img).resizable().scaledToFill().frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.26))
+        } else {
+            let c = color(hex: presetOf(provider?.preset ?? "custom").color)
+            Text(String((provider?.name ?? model).prefix(1)).uppercased()).font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(.white)
+                .frame(width: size, height: size).background(c, in: RoundedRectangle(cornerRadius: size * 0.26))
+        }
+    }
+}
+
 // MARK: - Badges
 
 func looksVision(_ id: String) -> Bool { id.range(of: "(gpt-4o|gpt-4\\.1|gpt-5|^o[134]|claude|gemini|vision|-vl|llava|pixtral|grok-4|gemma-3|mistral-(medium|small|large)|llama-?4)", options: [.regularExpression, .caseInsensitive]) != nil }
@@ -46,7 +88,8 @@ struct ModelPickerView: View {
                                 store.setModel(chatId: chatId, provider: p, model: m.id)
                                 dismiss()
                             } label: {
-                                HStack {
+                                HStack(spacing: 10) {
+                                    ModelIconView(model: m.id, provider: p)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(m.id).font(.system(size: 15)).foregroundStyle(.primary).lineLimit(1)
                                         ModelBadges(model: m, provider: p)
@@ -55,6 +98,7 @@ struct ModelPickerView: View {
                                     if (store.chat(chatId)?.model ?? store.settings.model) == m.id && (store.chat(chatId)?.providerId ?? store.settings.providerId) == p.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
                                 }
                             }
+                            .buttonStyle(.plain)
                         }
                     } header: { HStack { Circle().fill(color(hex: presetOf(p.preset).color)).frame(width: 8, height: 8); Text(p.name) } }
                 }
@@ -223,7 +267,7 @@ struct ProviderEditor: View {
                 }
                 Section("\(store.providers[i].models.count) models") {
                     ForEach(store.providers[i].models.filter { search.isEmpty || $0.id.localizedCaseInsensitiveContains(search) }.prefix(300)) { m in
-                        VStack(alignment: .leading, spacing: 3) { Text(m.id).font(.system(size: 14)); ModelBadges(model: m, provider: store.providers[i]) }
+                        HStack(spacing: 10) { ModelIconView(model: m.id, provider: store.providers[i], size: 24); VStack(alignment: .leading, spacing: 3) { Text(m.id).font(.system(size: 14)); ModelBadges(model: m, provider: store.providers[i]) } }
                     }
                 }
             }

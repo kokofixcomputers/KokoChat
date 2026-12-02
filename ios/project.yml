@@ -12,7 +12,10 @@ targets:
   KokoChat:
     type: application
     platform: iOS
-    sources: [KokoChat]
+    sources:
+      - KokoChat
+      - path: KokoChat/ModelIcons
+        type: folder
     info:
       path: KokoChat/Info.plist
       properties:

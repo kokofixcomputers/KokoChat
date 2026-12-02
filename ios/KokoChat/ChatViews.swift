@@ -72,7 +72,7 @@ struct WelcomeView: View {
                     Text("Add an AI provider to begin. Your keys stay on this device, in the Keychain.").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 32)
                     Button { showSettings = true } label: { Label("Add a provider", systemImage: "key.fill").frame(maxWidth: 260) }.buttonStyle(.borderedProminent).controlSize(.large)
                 } else {
-                    Button { showModels = true } label: { HStack(spacing: 4) { Text(modelLabel).font(.footnote); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(.secondary) }.buttonStyle(.plain)
+                    Button { showModels = true } label: { HStack(spacing: 6) { if let m = store.effectiveModel(for: nil, provider: store.effectiveProvider(for: nil)) { ModelIconView(model: m, provider: store.effectiveProvider(for: nil), size: 20) }; Text(modelLabel).font(.footnote); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(.secondary) }.buttonStyle(.plain)
                     FlowChips(items: store.prompts.prefix(8).map { $0 }) { p in NotificationCenter.default.post(name: .kokoInsert, object: "/\(p.slash) ") }
                 }
             }
