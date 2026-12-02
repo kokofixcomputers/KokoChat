@@ -1,0 +1,537 @@
+import SwiftUI
+
+// MARK: - Badges
+
+func looksVision(_ id: String) -> Bool { id.range(of: "(gpt-4o|gpt-4\\.1|gpt-5|^o[134]|claude|gemini|vision|-vl|llava|pixtral|grok-4|gemma-3|mistral-(medium|small|large)|llama-?4)", options: [.regularExpression, .caseInsensitive]) != nil }
+
+struct Badge: View {
+    let text: String
+    let color: Color
+    var body: some View { Text(text).font(.system(size: 10, weight: .semibold)).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.18), in: Capsule()).foregroundStyle(color) }
+}
+
+struct ModelBadges: View {
+    let model: ModelInfo
+    let provider: Provider
+    var body: some View {
+        HStack(spacing: 4) {
+            if provider.isLocal { Badge(text: "Local", color: .purple) }
+            if model.free == true { Badge(text: "Free", color: .green) }
+            if model.vision ?? looksVision(model.id) { Badge(text: "Vision", color: .blue) }
+            if model.reasoning ?? supportsReasoning(provider, model.id) { Badge(text: "Reasoning", color: .orange) }
+        }
+    }
+}
+
+// MARK: - Model picker
+
+struct ModelPickerView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let chatId: String?
+    @State private var search = ""
+    @State private var onlyFree = false
+    @State private var refreshing = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if store.providers.isEmpty { Text("Add a provider in Settings first.").foregroundStyle(.secondary) }
+                ForEach(store.providers) { p in
+                    let models = p.models.filter { (search.isEmpty || $0.id.localizedCaseInsensitiveContains(search)) && (!onlyFree || $0.free == true) }
+                    Section {
+                        if p.models.isEmpty { Text("No models loaded. Open this provider in Settings and tap Fetch models.").font(.footnote).foregroundStyle(.secondary) }
+                        ForEach(models) { m in
+                            Button {
+                                store.setModel(chatId: chatId, provider: p, model: m.id)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(m.id).font(.system(size: 15)).foregroundStyle(.primary).lineLimit(1)
+                                        ModelBadges(model: m, provider: p)
+                                    }
+                                    Spacer()
+                                    if (store.chat(chatId)?.model ?? store.settings.model) == m.id && (store.chat(chatId)?.providerId ?? store.settings.providerId) == p.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                }
+                            }
+                        }
+                    } header: { HStack { Circle().fill(color(hex: presetOf(p.preset).color)).frame(width: 8, height: 8); Text(p.name) } }
+                }
+            }
+            .searchable(text: $search, prompt: "Search models")
+            .navigationTitle("Model").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Toggle("Free only", isOn: $onlyFree).toggleStyle(.button).font(.footnote) }
+            }
+        }
+    }
+}
+
+// MARK: - Settings
+
+struct SettingsView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmClear = false
+
+    var body: some View {
+        @Bindable var store = store
+        NavigationStack {
+            Form {
+                Section("AI") {
+                    NavigationLink { ProvidersView() } label: { Label("Providers", systemImage: "key.fill").badge(store.providers.count) }
+                    NavigationLink { DefaultModelView() } label: { Label("Default model", systemImage: "cpu") }
+                    Picker(selection: $store.settings.effort) { ForEach(Effort.allCases) { Text($0.label).tag($0) } } label: { Label("Reasoning effort", systemImage: "brain") }
+                    NavigationLink { AdvancedView() } label: { Label("Advanced model settings", systemImage: "slider.horizontal.3") }
+                    NavigationLink { SystemPromptView() } label: { Label("System prompt", systemImage: "text.alignleft") }
+                }
+                Section("Tools") {
+                    NavigationLink { ToolsView() } label: { Label("Web search, artifacts, images", systemImage: "wrench.and.screwdriver") }
+                    NavigationLink { MemoryView() } label: { Label("Memory", systemImage: "brain.head.profile").badge(store.memories.count) }
+                    NavigationLink { PromptsView() } label: { Label("Prompts & slash commands", systemImage: "slash.circle").badge(store.prompts.count) }
+                    NavigationLink { ProjectsView() } label: { Label("Projects", systemImage: "folder").badge(store.projects.count) }
+                }
+                Section("App") {
+                    NavigationLink { AppearanceView() } label: { Label("Appearance", systemImage: "paintbrush") }
+                    NavigationLink { UsageView() } label: { Label("Usage", systemImage: "chart.bar") }
+                    Toggle(isOn: $store.settings.replyStats) { Label("Show reply stats", systemImage: "speedometer") }
+                    Toggle(isOn: $store.settings.haptics) { Label("Haptics", systemImage: "hand.tap") }
+                    HStack { Label("Speech rate", systemImage: "speaker.wave.2"); Slider(value: $store.settings.ttsRate, in: 0.3...0.65) }
+                }
+                Section("Data") {
+                    Button(role: .destructive) { confirmClear = true } label: { Label("Delete all chats", systemImage: "trash") }
+                }
+                Section { Text("Koko Chat for iOS · native SwiftUI. Chats are stored on this device and API keys in the Keychain.").font(.footnote).foregroundStyle(.secondary) }
+            }
+            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog("Delete every chat on this device?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Delete all chats", role: .destructive) { store.clearAll() }
+            }
+            .onChange(of: store.settings.effort) { _, _ in store.saveSettings() }
+            .onChange(of: store.settings.replyStats) { _, _ in store.saveSettings() }
+            .onChange(of: store.settings.haptics) { _, _ in store.saveSettings() }
+            .onChange(of: store.settings.ttsRate) { _, _ in store.saveSettings() }
+        }
+    }
+}
+
+// MARK: - Providers
+
+struct ProvidersView: View {
+    @Environment(Store.self) private var store
+    @State private var adding = false
+    var body: some View {
+        List {
+            ForEach(store.providers) { p in
+                NavigationLink { ProviderEditor(providerId: p.id) } label: {
+                    HStack {
+                        Circle().fill(color(hex: presetOf(p.preset).color)).frame(width: 10, height: 10)
+                        VStack(alignment: .leading) { Text(p.name); Text("\(p.models.count) models · \(p.apiMode.label)").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            .onDelete { idx in
+                for i in idx { Keychain.set("", "key.\(store.providers[i].id)") }
+                store.providers.remove(atOffsets: idx); store.touchState()
+            }
+            if store.providers.isEmpty { Text("No providers yet. Tap + to add one.").foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Providers")
+        .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
+        .sheet(isPresented: $adding) { AddProviderView() }
+    }
+}
+
+struct AddProviderView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List(PRESETS) { p in
+                Button {
+                    let np = makeProvider(p.id)
+                    store.providers.append(np)
+                    if store.settings.providerId == nil { store.settings.providerId = np.id }
+                    store.touchState()
+                    dismiss()
+                } label: {
+                    HStack(spacing: 12) {
+                        Circle().fill(color(hex: p.color)).frame(width: 12, height: 12)
+                        VStack(alignment: .leading) { Text(p.name).foregroundStyle(.primary); if !p.hint.isEmpty { Text(p.hint).font(.caption).foregroundStyle(.secondary) } }
+                    }
+                }
+            }
+            .navigationTitle("Add provider").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}
+
+struct ProviderEditor: View {
+    @Environment(Store.self) private var store
+    let providerId: String
+    @State private var key = ""
+    @State private var status: String?
+    @State private var loading = false
+    @State private var search = ""
+
+    var idx: Int? { store.providers.firstIndex { $0.id == providerId } }
+
+    var body: some View {
+        if let i = idx {
+            let preset = presetOf(store.providers[i].preset)
+            Form {
+                Section("Connection") {
+                    TextField("Name", text: Binding(get: { store.providers[i].name }, set: { store.providers[i].name = $0; store.touchState() }))
+                    if preset.account {
+                        TextField("Cloudflare account ID", text: Binding(get: { store.providers[i].accountId ?? "" }, set: { store.providers[i].accountId = $0; store.touchState() })).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    } else {
+                        TextField("Base URL", text: Binding(get: { store.providers[i].baseUrl }, set: { store.providers[i].baseUrl = $0; store.touchState() })).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    }
+                    if preset.id == "custom" {
+                        Picker("API shape", selection: Binding(get: { store.providers[i].apiMode }, set: { store.providers[i].apiMode = $0; store.touchState() })) { ForEach(ApiMode.allCases) { Text($0.label).tag($0) } }
+                    } else if preset.id != "anthropic" {
+                        Picker("API shape", selection: Binding(get: { store.providers[i].apiMode }, set: { store.providers[i].apiMode = $0; store.touchState() })) { ForEach([ApiMode.responses, .chat]) { Text($0.label).tag($0) } }
+                    }
+                    SecureField(preset.keyOptional ? "API key (optional)" : "API key", text: $key)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onChange(of: key) { _, v in store.providers[i].apiKey = v }
+                    if !preset.keyUrl.isEmpty, let u = URL(string: preset.keyUrl) {
+                        Link(destination: u) { Label(preset.keyOptional ? "Get \(preset.name)" : "Create an API key", systemImage: "arrow.up.right.square") }
+                    }
+                    if !preset.hint.isEmpty { Text(preset.hint).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Section("Models") {
+                    Button {
+                        Task {
+                            loading = true; status = nil
+                            do {
+                                let list = try await fetchModels(store.providers[i])
+                                store.providers[i].models = list; store.touchState()
+                                status = "Found \(list.count) models"
+                                if store.settings.providerId == store.providers[i].id && store.settings.model == nil { store.settings.model = list.first?.id; store.saveSettings() }
+                                if store.settings.providerId == nil { store.settings.providerId = store.providers[i].id; store.settings.model = list.first?.id; store.saveSettings() }
+                            } catch { status = error.localizedDescription }
+                            loading = false
+                        }
+                    } label: { HStack { Label("Fetch models", systemImage: "arrow.triangle.2.circlepath"); Spacer(); if loading { ProgressView() } } }
+                    if let status { Text(status).font(.footnote).foregroundStyle(status.hasPrefix("Found") ? .green : .red) }
+                    Toggle("Always send reasoning options", isOn: Binding(get: { store.providers[i].forceReasoning ?? false }, set: { store.providers[i].forceReasoning = $0; store.touchState() }))
+                }
+                Section("\(store.providers[i].models.count) models") {
+                    ForEach(store.providers[i].models.filter { search.isEmpty || $0.id.localizedCaseInsensitiveContains(search) }.prefix(300)) { m in
+                        VStack(alignment: .leading, spacing: 3) { Text(m.id).font(.system(size: 14)); ModelBadges(model: m, provider: store.providers[i]) }
+                    }
+                }
+            }
+            .searchable(text: $search, prompt: "Filter models")
+            .navigationTitle(store.providers[i].name).navigationBarTitleDisplayMode(.inline)
+            .onAppear { key = store.providers[i].apiKey }
+        }
+    }
+}
+
+struct DefaultModelView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        @Bindable var store = store
+        Form {
+            Picker("Provider", selection: Binding(get: { store.settings.providerId ?? "" }, set: { store.settings.providerId = $0.isEmpty ? nil : $0; store.settings.model = store.provider($0)?.models.first?.id; store.saveSettings() })) {
+                Text("None").tag("")
+                ForEach(store.providers) { Text($0.name).tag($0.id) }
+            }
+            if let p = store.provider(store.settings.providerId) {
+                Picker("Model", selection: Binding(get: { store.settings.model ?? "" }, set: { store.settings.model = $0; store.saveSettings() })) {
+                    ForEach(p.models) { Text($0.id).tag($0.id) }
+                }
+            }
+        }.navigationTitle("Default model")
+    }
+}
+
+struct SystemPromptView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        @Bindable var store = store
+        Form {
+            Section(footer: Text("Added to the start of every conversation.")) { TextEditor(text: $store.settings.systemPrompt).frame(minHeight: 220) }
+        }.navigationTitle("System prompt").onDisappear { store.saveSettings() }
+    }
+}
+
+// MARK: - Tools
+
+struct ToolsView: View {
+    @Environment(Store.self) private var store
+    @State private var tavily = ""
+    var body: some View {
+        @Bindable var store = store
+        Form {
+            Section(header: Text("Web search"), footer: Text("Search uses Tavily. Create a key at tavily.com. The AI can also open pages to read them.")) {
+                Toggle("Enable web search", isOn: $store.settings.searchEnabled)
+                SecureField("Tavily API key", text: $tavily).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of: tavily) { _, v in store.settings.tavilyKey = v }
+                Link("Get a Tavily key", destination: URL(string: "https://app.tavily.com/home")!)
+                Picker("Depth", selection: $store.settings.searchDepth) { Text("Basic").tag("basic"); Text("Advanced").tag("advanced") }
+                Stepper("Results: \(store.settings.maxResults)", value: $store.settings.maxResults, in: 1...10)
+            }
+            Section(header: Text("Artifacts"), footer: Text("Web pages, SVGs, diagrams, documents and code files the AI makes open in their own view.")) {
+                Toggle("Enable artifacts", isOn: $store.settings.artifactsEnabled)
+            }
+            Section(header: Text("Image generation"), footer: Text("Uses the provider's /images/generations endpoint, for example OpenAI's gpt-image-1.")) {
+                Toggle("Enable image generation", isOn: $store.settings.imageEnabled)
+                Picker("Provider", selection: Binding(get: { store.settings.imageProviderId ?? "" }, set: { store.settings.imageProviderId = $0.isEmpty ? nil : $0 })) {
+                    Text("Automatic (OpenAI)").tag("")
+                    ForEach(store.providers) { Text($0.name).tag($0.id) }
+                }
+                TextField("Model", text: $store.settings.imageModel).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+        }
+        .navigationTitle("Tools")
+        .onAppear { tavily = store.settings.tavilyKey }
+        .onDisappear { store.saveSettings() }
+    }
+}
+
+// MARK: - Memory
+
+struct MemoryView: View {
+    @Environment(Store.self) private var store
+    @State private var newText = ""
+    var body: some View {
+        @Bindable var store = store
+        List {
+            Section(footer: Text("Memory carries facts about you across every chat. With auto-save on, the AI adds to it as you chat.")) {
+                Toggle("Use memory", isOn: $store.settings.memoryEnabled)
+                Toggle("Let the AI save memories", isOn: $store.settings.memoryAuto)
+            }
+            Section("Add") {
+                HStack { TextField("Something to remember", text: $newText); Button("Add") {
+                    let t = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !t.isEmpty { store.memories.append(Memory(text: t)); newText = ""; store.touchState() }
+                }.disabled(newText.trimmingCharacters(in: .whitespaces).isEmpty) }
+            }
+            Section("\(store.memories.count) memories") {
+                ForEach($store.memories) { $m in
+                    VStack(alignment: .leading, spacing: 2) {
+                        TextField("Memory", text: $m.text, axis: .vertical).onSubmit { m.updatedAt = nowTs(); store.touchState() }
+                        Text(m.source == "ai" ? "Saved by the AI" : "Added by you").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }.onDelete { store.memories.remove(atOffsets: $0); store.touchState() }
+            }
+        }
+        .navigationTitle("Memory")
+        .toolbar { EditButton() }
+        .onDisappear { store.touchState() }
+    }
+}
+
+// MARK: - Prompts
+
+struct PromptsView: View {
+    @Environment(Store.self) private var store
+    @State private var editing: Prompt?
+    var body: some View {
+        List {
+            Section(footer: Text("Type /command in the message box. Use {text} for what you type after the command, and {name: default} for other fields.")) {
+                ForEach(store.prompts) { p in
+                    Button { editing = p } label: { VStack(alignment: .leading) { Text(p.name).foregroundStyle(.primary); Text("/\(p.slash)").font(.caption).foregroundStyle(.secondary) } }
+                }.onDelete { store.prompts.remove(atOffsets: $0); store.touchState() }
+            }
+            Button("Restore default prompts") {
+                for d in DEFAULT_PROMPTS where !store.prompts.contains(where: { $0.id == d.id }) { store.prompts.append(d) }
+                store.touchState()
+            }
+        }
+        .navigationTitle("Prompts")
+        .toolbar { Button { editing = Prompt(name: "", slash: "", text: "{text}") } label: { Image(systemName: "plus") } }
+        .sheet(item: $editing) { p in PromptEditor(prompt: p) }
+    }
+}
+
+struct PromptEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var prompt: Prompt
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $prompt.name)
+                HStack { Text("/"); TextField("command", text: $prompt.slash).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                Section("Prompt") { TextEditor(text: $prompt.text).frame(minHeight: 180) }
+            }
+            .navigationTitle("Prompt").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") {
+                    var p = prompt
+                    p.slash = p.slash.lowercased().replacingOccurrences(of: "[^a-z0-9-]", with: "", options: .regularExpression)
+                    if p.name.isEmpty { p.name = p.slash }
+                    if let i = store.prompts.firstIndex(where: { $0.id == p.id }) { store.prompts[i] = p } else { store.prompts.append(p) }
+                    store.touchState(); dismiss()
+                }.disabled(prompt.slash.isEmpty) }
+            }
+        }
+    }
+}
+
+// MARK: - Projects
+
+struct ProjectsView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing: Project?
+    var body: some View {
+        NavigationStack {
+            List {
+                Section(footer: Text("A project groups chats and gives them shared instructions.")) {
+                    ForEach(store.projects) { p in
+                        Button { editing = p } label: { VStack(alignment: .leading) { Text(p.name).foregroundStyle(.primary); if !p.instructions.isEmpty { Text(p.instructions).font(.caption).foregroundStyle(.secondary).lineLimit(2) } } }
+                    }.onDelete { idx in
+                        for i in idx { let id = store.projects[i].id; for c in store.chats where c.projectId == id { if let ci = store.chatIndex(c.id) { store.chats[ci].projectId = nil; store.touch(c.id) } } }
+                        store.projects.remove(atOffsets: idx); store.touchState()
+                    }
+                }
+            }
+            .navigationTitle("Projects").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button { editing = Project(name: "") } label: { Image(systemName: "plus") } }
+            }
+            .sheet(item: $editing) { p in ProjectEditor(project: p) }
+        }
+    }
+}
+
+struct ProjectEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var project: Project
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $project.name)
+                Section("Instructions") { TextEditor(text: $project.instructions).frame(minHeight: 180) }
+            }
+            .navigationTitle("Project").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") {
+                    if let i = store.projects.firstIndex(where: { $0.id == project.id }) { store.projects[i] = project } else { store.projects.append(project) }
+                    store.touchState(); dismiss()
+                }.disabled(project.name.trimmingCharacters(in: .whitespaces).isEmpty) }
+            }
+        }
+    }
+}
+
+// MARK: - Advanced
+
+struct AdvancedView: View {
+    @Environment(Store.self) private var store
+
+    struct P: Identifiable { var id: String; var label: String; var api: String; var lo: Double; var hi: Double; var step: Double; var start: Double; var info: String; var works: String; var kp: WritableKeyPath<AdvancedSettings, Double?> }
+    let params: [P] = [
+        P(id: "t", label: "Temperature", api: "temperature", lo: 0, hi: 2, step: 0.05, start: 1, info: "How adventurous the wording is. Lower values give focused, predictable replies, good for facts and code. Higher values give more varied, creative ones; very high values can turn into nonsense.", works: "Not sent to Anthropic. Many reasoning models reject it.", kp: \.temperature),
+        P(id: "p", label: "Top P", api: "top_p", lo: 0, hi: 1, step: 0.01, start: 1, info: "Limits each next word to the most likely choices that together add up to this probability. 0.1 only considers a few very likely words; 1 considers them all. It does a similar job to temperature, so usually change one or the other.", works: "Not sent to Anthropic. Many reasoning models reject it.", kp: \.topP),
+        P(id: "k", label: "Top K", api: "top_k", lo: 1, hi: 200, step: 1, start: 40, info: "Limits each next word to this many of the most likely choices. Lower is more predictable; higher allows more variety.", works: "Only over Chat Completions, and not to OpenAI, Google or Groq. Mostly for OpenRouter and local models.", kp: \.topK),
+        P(id: "m", label: "Maximum reply length", api: "max tokens", lo: 256, hi: 64000, step: 256, start: 4096, info: "The most tokens (pieces of words, about 4 characters each in English) the model may write in one response. A reply that reaches it is cut off. On many reasoning models, hidden thinking counts too. It does not make replies longer.", works: "Works with every API format, up to the model's own limit.", kp: \.maxTokens),
+        P(id: "f", label: "Frequency penalty", api: "frequency_penalty", lo: -2, hi: 2, step: 0.1, start: 0, info: "Discourages repeating words in proportion to how often they have already appeared. Positive values reduce repetition; negative values encourage it.", works: "Chat Completions only, and not sent to Google or Groq.", kp: \.frequencyPenalty),
+        P(id: "pr", label: "Presence penalty", api: "presence_penalty", lo: -2, hi: 2, step: 0.1, start: 0, info: "Discourages any word that has already appeared, however often. Positive values nudge the model towards new words and topics.", works: "Chat Completions only, and not sent to Google or Groq.", kp: \.presencePenalty),
+    ]
+
+    var body: some View {
+        @Bindable var store = store
+        Form {
+            Section(footer: Text("Off by default: each model uses its own defaults. Only values you set are sent, and never to a provider that is known to reject them.")) {
+                Toggle("Use custom model settings", isOn: $store.settings.advanced.enabled)
+            }
+            if store.settings.advanced.enabled {
+                ForEach(params) { p in
+                    Section {
+                        let v = store.settings.advanced[keyPath: p.kp]
+                        Toggle(isOn: Binding(get: { v != nil }, set: { store.settings.advanced[keyPath: p.kp] = $0 ? p.start : nil })) {
+                            VStack(alignment: .leading) { Text(p.label); Text(p.api).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        if let v {
+                            HStack {
+                                Slider(value: Binding(get: { v }, set: { store.settings.advanced[keyPath: p.kp] = $0 }), in: p.lo...p.hi, step: p.step)
+                                Text(p.step >= 1 ? String(Int(v)) : String(format: "%.2f", v)).monospacedDigit().frame(width: 56, alignment: .trailing)
+                            }
+                        }
+                        Text(p.info).font(.footnote).foregroundStyle(.secondary)
+                        Text(p.works).font(.footnote).foregroundStyle(.tertiary)
+                    }
+                }
+                Button("Reset all") { store.settings.advanced = AdvancedSettings(enabled: true) }
+            }
+        }
+        .navigationTitle("Advanced")
+        .onDisappear { store.saveSettings() }
+    }
+}
+
+// MARK: - Appearance
+
+struct AppearanceView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        @Bindable var store = store
+        Form {
+            Picker("Theme", selection: $store.settings.theme) { Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }.pickerStyle(.segmented)
+            Section("Accent") {
+                HStack(spacing: 14) {
+                    ForEach(ACCENTS, id: \.0) { a in
+                        Circle().fill(color(hex: a.1)).frame(width: 34, height: 34)
+                            .overlay { if store.settings.accent == a.0 { Image(systemName: "checkmark").foregroundStyle(.white).font(.footnote.bold()) } }
+                            .onTapGesture { store.settings.accent = a.0 }
+                    }
+                }
+            }
+            Section("Text") {
+                Picker("Font", selection: $store.settings.fontDesign) { Text("System").tag("default"); Text("Rounded").tag("rounded"); Text("Serif").tag("serif"); Text("Mono").tag("mono") }
+                HStack { Text("A").font(.footnote); Slider(value: $store.settings.fontScale, in: 0.8...1.4, step: 0.05); Text("A").font(.title3) }
+                Text("The quick brown fox jumps over the lazy dog.").font(bodyFont(store.settings, 16))
+            }
+        }
+        .navigationTitle("Appearance")
+        .onDisappear { store.saveSettings() }
+        .onChange(of: store.settings.theme) { _, _ in store.saveSettings() }
+        .onChange(of: store.settings.accent) { _, _ in store.saveSettings() }
+    }
+}
+
+// MARK: - Usage
+
+struct UsageView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let byModel = Dictionary(grouping: store.usage, by: { "\($0.provider) · \($0.model)" })
+            .map { (k, v) in (k, v.reduce(0) { $0 + $1.tokensIn }, v.reduce(0) { $0 + $1.tokensOut }, v.reduce(0) { $0 + $1.requests }) }
+            .sorted { $0.1 + $0.2 > $1.1 + $1.2 }
+        let day = Date().addingTimeInterval(-86400).timeIntervalSince1970
+        let week = Date().addingTimeInterval(-7 * 86400).timeIntervalSince1970
+        List {
+            Section("Totals") {
+                row("Last 24 hours", sum(day)); row("Last 7 days", sum(week)); row("All time", sum(0))
+                LabeledContent("Requests", value: "\(store.usage.reduce(0) { $0 + $1.requests })")
+            }
+            Section("By model") {
+                ForEach(byModel, id: \.0) { m in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m.0).font(.subheadline).lineLimit(1)
+                        Text("\(m.1.formatted()) in · \(m.2.formatted()) out · \(m.3) requests").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if byModel.isEmpty { Text("Nothing yet").foregroundStyle(.secondary) }
+            }
+            Section(footer: Text("Token counts come from the provider; where it doesn't report them they're estimated.")) {
+                Button("Reset usage", role: .destructive) { store.usage = []; store.touchState() }
+            }
+        }.navigationTitle("Usage")
+    }
+    func sum(_ since: Double) -> (Int, Int) { store.usage.filter { $0.at >= since }.reduce((0, 0)) { ($0.0 + $1.tokensIn, $0.1 + $1.tokensOut) } }
+    func row(_ t: String, _ v: (Int, Int)) -> some View { LabeledContent(t, value: "\(v.0.formatted()) in · \(v.1.formatted()) out") }
+}

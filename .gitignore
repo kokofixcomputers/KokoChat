@@ -54,3 +54,7 @@ public/*.map
 
 # Exclude npm lock if you intentionally want to (leave commented if you track it)
 # package-lock.json
+
+# iOS app
+ios/KokoChat.xcodeproj/xcuserdata
+ios/build
