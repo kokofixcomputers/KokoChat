@@ -133,6 +133,7 @@ struct SettingsView: View {
                 }
                 Section("Tools") {
                     NavigationLink { ToolsView() } label: { Label("Web search, artifacts, images", systemImage: "wrench.and.screwdriver") }
+                    NavigationLink { PluginsView() } label: { Label("Plugins", systemImage: "puzzlepiece.extension").badge(store.plugins.count) }
                     NavigationLink { MemoryView() } label: { Label("Memory", systemImage: "brain.head.profile").badge(store.memories.count) }
                     NavigationLink { PromptsView() } label: { Label("Prompts & slash commands", systemImage: "slash.circle").badge(store.prompts.count) }
                     NavigationLink { ProjectsView() } label: { Label("Projects", systemImage: "folder").badge(store.projects.count) }

@@ -73,12 +73,28 @@ extension Store {
         if settings.artifactsEnabled { t.append(Tools.artifact) }
         if imageAvailable != nil { t.append(Tools.image) }
         if settings.memoryEnabled && settings.memoryAuto { t += [Tools.memorySave, Tools.memoryForget, Tools.memorySearch] }
+        t += host.toolSpecs()
         return t
     }
 
     // MARK: Sending
 
     func send(chatId: String, text: String, attachments: [Attachment], cmd: CmdInfo? = nil, prompt: Prompt? = nil) {
+        guard host.hasBeforeSend else { sendNow(chatId: chatId, text: text, attachments: attachments, cmd: cmd, prompt: prompt); return }
+        Task {
+            // plugins may rewrite or cancel what is about to be sent
+            if var c = cmd, prompt != nil {
+                guard let t = await host.beforeSend(c.input) else { return }
+                c.input = t
+                sendNow(chatId: chatId, text: text, attachments: attachments, cmd: c, prompt: prompt)
+            } else {
+                guard let t = await host.beforeSend(text) else { return }
+                sendNow(chatId: chatId, text: t, attachments: attachments, cmd: cmd, prompt: prompt)
+            }
+        }
+    }
+
+    private func sendNow(chatId: String, text: String, attachments: [Attachment], cmd: CmdInfo?, prompt: Prompt?) {
         guard let ci = chatIndex(chatId), !running.contains(chatId) else { return }
         var shown = text
         var info = cmd
@@ -93,6 +109,7 @@ extension Store {
         chats[ci].messages.append(u)
         if chats[ci].title == "New chat" { chats[ci].title = String((info?.input.isEmpty == false ? info!.input : info?.name ?? shown).prefix(40)) }
         touch(chatId)
+        host.emit("message:sent", ["chatId": chatId, "text": shown])
         startRun(chatId)
     }
 
@@ -206,7 +223,10 @@ extension Store {
             tasks[chatId] = nil
             if let ci = chatIndex(chatId) { chats[ci].updatedAt = nowTs() }
             touch(chatId)
-            if status == "done" { Task { await generateTitle(chatId) } }
+            if status == "done" {
+                if let m = chat(chatId)?.messages.first(where: { $0.id == msgId }) { host.emit("message:done", ["chatId": chatId, "message": ["id": m.id, "text": m.plainText, "model": m.model ?? "", "durationMs": m.durationMs ?? 0]]) }
+                Task { await generateTitle(chatId) }
+            }
         }
 
         guard let chat = chat(chatId) else { status = "error"; return }
@@ -308,7 +328,9 @@ extension Store {
                 let q = String(describing: args["query"] ?? "").lowercased()
                 let hits = memories.filter { $0.text.lowercased().contains(q) }.prefix(20)
                 output = hits.isEmpty ? "Nothing found." : hits.map { "- [\($0.id.prefix(8))] \($0.text)" }.joined(separator: "\n")
-            default: output = "Error: unknown tool \(call.name)"; failed = true
+            default:
+                if host.isTool(call.name) { output = try await host.runTool(call.name, args: args, chatId: ctx.chatId) }
+                else { output = "Error: unknown tool \(call.name)"; failed = true }
             }
         } catch {
             output = "Error: \(error.localizedDescription)"

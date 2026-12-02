@@ -38,7 +38,11 @@ final class Store {
     var usage: [UsageRecord] = []
     var chats: [Chat] = []
     var settings = Settings()
-    var activeChatId: String?
+    var activeChatId: String? { didSet { if activeChatId != oldValue { host.chatOpened(activeChatId) } } }
+    var plugins: [PluginRecord] = []
+    var pluginStorage: [String: [String: JSON]] = [:]
+    @ObservationIgnored let host = PluginHost()
+    private var pluginsDirty = false
     var running: Set<String> = []
     var tasks: [String: Task<Void, Never>] = [:]
     var toast: String?
@@ -47,7 +51,7 @@ final class Store {
     private var saveTask: Task<Void, Never>?
     private var stateDirty = false
 
-    init() { load() }
+    init() { load(); host.store = self; host.reconcile() }
 
     // MARK: Persistence
 
@@ -55,6 +59,7 @@ final class Store {
         if let d = try? Data(contentsOf: Persistence.stateFile), let s = try? JSONDecoder().decode(AppState.self, from: d) {
             providers = s.providers; projects = s.projects; memories = s.memories; prompts = s.prompts; usage = s.usage
         }
+        if let d = try? Data(contentsOf: Persistence.root.appendingPathComponent("plugins.json")), let f = try? JSONDecoder().decode(PluginsFile.self, from: d) { plugins = f.plugins; pluginStorage = f.storage }
         for i in prompts.indices where prompts[i].fields == nil {
             if let d = DEFAULT_PROMPTS.first(where: { $0.id == prompts[i].id }), d.fields != nil { prompts[i].fields = d.fields; prompts[i].text = d.text }
         }
@@ -73,6 +78,7 @@ final class Store {
 
     func touch(_ chatId: String) { dirty.insert(chatId); scheduleSave() }
     func touchState() { stateDirty = true; scheduleSave() }
+    func touchPlugins() { pluginsDirty = true; scheduleSave() }
 
     private func scheduleSave() {
         saveTask?.cancel()
@@ -90,6 +96,10 @@ final class Store {
             if let d = try? enc.encode(s) { try? d.write(to: Persistence.stateFile, options: .atomic) }
             if let d = try? enc.encode(settings) { try? d.write(to: Persistence.root.appendingPathComponent("settings.json"), options: .atomic) }
             stateDirty = false
+        }
+        if pluginsDirty {
+            if let d = try? enc.encode(PluginsFile(plugins: plugins, storage: pluginStorage)) { try? d.write(to: Persistence.root.appendingPathComponent("plugins.json"), options: .atomic) }
+            pluginsDirty = false
         }
         for id in dirty {
             let f = Persistence.chatsDir.appendingPathComponent("\(id).json")
@@ -120,6 +130,25 @@ final class Store {
     }
 
     func saveSettings() { touchState() }
+
+    // MARK: Plugins
+
+    func installPlugin(_ r: PluginRecord) {
+        if let i = plugins.firstIndex(where: { $0.id == r.id }) { plugins[i] = r } else { plugins.append(r) }
+        touchPlugins(); host.reconcile()
+    }
+    func removePlugin(_ id: String) {
+        plugins.removeAll { $0.id == id }; pluginStorage[id] = nil
+        touchPlugins(); host.reconcile()
+    }
+    func patchPlugin(_ id: String, _ f: (inout PluginRecord) -> Void) {
+        guard let i = plugins.firstIndex(where: { $0.id == id }) else { return }
+        let before = plugins[i]
+        f(&plugins[i])
+        touchPlugins()
+        if before.enabled != plugins[i].enabled || before.source != plugins[i].source { host.reconcile() }
+        else if before.values != plugins[i].values { host.pushValues(id) }
+    }
 
     // MARK: Chats
 

@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>logFormatVersion</key>
+	<integer>12</integer>
+	<key>logs</key>
+	<dict>
+		<key>334FD785-94BE-4330-AA6A-866311D6EAA1</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>334FD785-94BE-4330-AA6A-866311D6EAA1.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>S</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>0</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>KokoChat project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>KokoChat</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>timeStartedRecording</key>
+			<real>817926670.25441694</real>
+			<key>timeStoppedRecording</key>
+			<real>817926682.91465294</real>
+			<key>title</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>uniqueIdentifier</key>
+			<string>334FD785-94BE-4330-AA6A-866311D6EAA1</string>
+		</dict>
+		<key>449908A1-33CC-4A7F-B73B-6DB29C1C9EB3</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>449908A1-33CC-4A7F-B73B-6DB29C1C9EB3.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>S</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>0</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>KokoChat project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>KokoChat</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>timeStartedRecording</key>
+			<real>817926562.76963997</real>
+			<key>timeStoppedRecording</key>
+			<real>817926579.83066297</real>
+			<key>title</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>uniqueIdentifier</key>
+			<string>449908A1-33CC-4A7F-B73B-6DB29C1C9EB3</string>
+		</dict>
+		<key>623DBA28-DAE6-42C6-A5DE-A3AB69941F0B</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>623DBA28-DAE6-42C6-A5DE-A3AB69941F0B.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>S</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>0</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>KokoChat project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>KokoChat</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>timeStartedRecording</key>
+			<real>817926626.38484895</real>
+			<key>timeStoppedRecording</key>
+			<real>817926632.08132005</real>
+			<key>title</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>uniqueIdentifier</key>
+			<string>623DBA28-DAE6-42C6-A5DE-A3AB69941F0B</string>
+		</dict>
+		<key>DAF72A41-4CEA-44F0-AAF8-857024223DD2</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>DAF72A41-4CEA-44F0-AAF8-857024223DD2.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>S</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>0</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>KokoChat project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>KokoChat</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>timeStartedRecording</key>
+			<real>817926732.36358094</real>
+			<key>timeStoppedRecording</key>
+			<real>817926737.607934</real>
+			<key>title</key>
+			<string>Building project KokoChat with scheme KokoChat and configuration Debug</string>
+			<key>uniqueIdentifier</key>
+			<string>DAF72A41-4CEA-44F0-AAF8-857024223DD2</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

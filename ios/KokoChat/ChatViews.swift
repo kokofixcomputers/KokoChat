@@ -45,6 +45,9 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(item: Binding(get: { store.host.modals.first }, set: { if $0 == nil, let m = store.host.modals.first { store.host.modalResult(m.id, -1) } })) { PluginModalSheet(m: $0) }
+        .sheet(item: Binding(get: { store.host.panelSession }, set: { if $0 == nil { store.host.closePanel() } })) { PluginPanelSheet(session: $0) }
+        .task { store.host.reconcile() }
         .overlay(alignment: .top) {
             if let t = store.toast {
                 Text(t).font(.subheadline).padding(.horizontal, 14).padding(.vertical, 9).background(.regularMaterial, in: Capsule()).shadow(radius: 4).padding(.top, 8).transition(.move(edge: .top).combined(with: .opacity))
@@ -154,6 +157,7 @@ struct SidebarView: View {
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
         .searchable(text: $search, prompt: "Search chats")
+        .safeAreaInset(edge: .bottom) { PluginSlot(slot: "sidebar.footer", key: "sidebar.footer", data: { [:] }, sig: "").padding(.horizontal, 16).padding(.bottom, 6) }
         .navigationTitle("Koko")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { Button { showSettings = true } label: { Image(systemName: "gearshape") } }
@@ -245,6 +249,8 @@ struct ChatView: View {
                 }.buttonStyle(.plain)
             }
             ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 8) {
+                PluginSlot(slot: "topbar", key: "topbar:\(chatId)", wrap: false, data: { ["chatId": chatId] }, sig: chatId)
                 Menu {
                     Button { showModels = true } label: { Label("Change model", systemImage: "cpu") }
                     Button { showInstructions = true } label: { Label("Chat instructions", systemImage: "text.badge.star") }
@@ -252,6 +258,7 @@ struct ChatView: View {
                     Button { store.goHome() } label: { Label("New chat", systemImage: "square.and.pencil") }
                     Button(role: .destructive) { store.deleteChat(chatId) } label: { Label("Delete chat", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
+                }
             }
         }
         .sheet(isPresented: $showModels) { ModelPickerView(chatId: chatId) }
@@ -362,7 +369,10 @@ struct MessageView: View {
                 .padding(.horizontal, 14).padding(.vertical, 11).background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.red.opacity(0.3)))
             }
             if message.status == "stopped" { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
-            if message.status != "streaming" { footer }
+            if message.status != "streaming" {
+                PluginSlot(slot: "message.below", key: "mb:\(message.id)", data: { pluginMsg }, sig: pluginSig)
+                footer
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu {
@@ -386,7 +396,13 @@ struct MessageView: View {
             }
             .font(.system(size: 15)).foregroundStyle(Theme.faint).buttonStyle(.plain)
             if store.settings.replyStats, let stats = statsLine { Text(stats).font(.caption2).foregroundStyle(.tertiary) }
+            PluginSlot(slot: "message.footer", key: "mf:\(message.id)", data: { pluginMsg }, sig: pluginSig)
         }
+    }
+
+    var pluginSig: String { "\(message.id)\(message.status)\(message.plainText.count)" }
+    var pluginMsg: [String: Any] {
+        ["chatId": chatId, "message": ["id": message.id, "role": message.role, "text": message.plainText, "model": message.model ?? "", "durationMs": message.durationMs ?? 0]]
     }
 
     var statsLine: String? {
@@ -547,25 +563,62 @@ struct ArtifactCard: View {
     }
 }
 
+struct Favicon: View {
+    let domain: String
+    var size: CGFloat = 18
+    var body: some View {
+        AsyncImage(url: URL(string: "https://www.google.com/s2/favicons?domain=\(domain)&sz=64")) { ph in
+            if let i = ph.image { i.resizable().scaledToFit() } else { Image(systemName: "globe").resizable().scaledToFit().padding(size * 0.15).foregroundStyle(Theme.muted) }
+        }
+        .frame(width: size, height: size).background(Theme.surface, in: Circle()).clipShape(Circle())
+        .overlay(Circle().stroke(Theme.line))
+    }
+}
+
+/// "Sources" pill with the sites' icons; tap to see every page the answer used.
 struct SourcesRow: View {
     let sources: [Source]
+    @State private var open = false
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let doms = Array(Dictionary(grouping: sources, by: \.domain).keys.sorted { a, b in (sources.firstIndex { $0.domain == a } ?? 0) < (sources.firstIndex { $0.domain == b } ?? 0) }.prefix(4))
+        Button { open = true } label: {
             HStack(spacing: 8) {
-                ForEach(sources) { s in
-                    if let u = URL(string: s.url) {
-                        Link(destination: u) {
+                HStack(spacing: -6) { ForEach(Array(doms.enumerated()), id: \.element) { i, d in Favicon(domain: d, size: 20).zIndex(Double(10 - i)) } }
+                Text("Sources").font(.footnote.weight(.medium)).foregroundStyle(Theme.fg)
+                Text("\(sources.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            .padding(.vertical, 6).padding(.leading, 8).padding(.trailing, 12)
+            .glass(100)
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $open) { SourcesSheet(sources: sources) }
+    }
+}
+
+struct SourcesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let sources: [Source]
+    var body: some View {
+        NavigationStack {
+            List(sources) { s in
+                Link(destination: URL(string: s.url) ?? URL(string: "https://example.com")!) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Favicon(domain: s.domain, size: 28)
+                        VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
-                                Text("\(s.n)").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.accentColor).frame(width: 18, height: 18).background(Color.accentColor.opacity(0.14), in: Circle())
-                                Text(s.domain).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary).frame(maxWidth: 130, alignment: .leading)
+                                Text(s.domain).font(.caption).foregroundStyle(Theme.muted)
+                                Text("\(s.n)").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.accentColor).frame(width: 16, height: 16).background(Color.accentColor.opacity(0.14), in: Circle())
                             }
-                            .padding(.vertical, 5).padding(.leading, 6).padding(.trailing, 11)
-                            .glass(100)
-                        }.buttonStyle(.plain)
+                            Text(s.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).multilineTextAlignment(.leading)
+                            if !s.snippet.isEmpty { Text(s.snippet).font(.caption).foregroundStyle(Theme.muted).lineLimit(3) }
+                        }
                     }
                 }
-            }.padding(.vertical, 2)
+            }
+            .navigationTitle("Sources").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -622,6 +675,7 @@ struct ComposerView: View {
                         Button { showPhotos = true } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
                         if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
                         Button { showFiles = true } label: { Label("Files (text, code, PDF)", systemImage: "doc") }
+                        ForEach(store.host.panels) { p in Button { store.host.openPanel(p.pid, p.id) } label: { Label(p.title, systemImage: "puzzlepiece.extension") } }
                     } label: { chip("plus", nil, false) }
                     Button { store.settings.searchEnabled.toggle(); store.saveSettings() } label: { chip("globe", "Search", store.settings.searchEnabled) }.buttonStyle(.plain)
                     Menu {
@@ -629,7 +683,9 @@ struct ComposerView: View {
                             ForEach(Effort.allCases) { Text($0.label).tag($0) }
                         }
                     } label: { chip("brain", store.settings.effort == .auto ? nil : store.settings.effort.label, store.settings.effort != .auto) }
+                    PluginSlot(slot: "composer.toolbar", key: "composer.toolbar:\(chatId ?? "home")", wrap: false, data: { ["text": text] }, sig: text)
                     Spacer()
+                    PluginSlot(slot: "composer.status", key: "composer.status:\(chatId ?? "home")", wrap: false, data: { ["text": text] }, sig: text)
                     Button { dictation.toggle { text = $0 } } label: { Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic").font(.system(size: dictation.listening ? 26 : 19)).foregroundStyle(dictation.listening ? .red : .secondary).frame(width: 34, height: 34) }
                     if running {
                         Button { if let chatId { store.stop(chatId) } } label: { Image(systemName: "stop.fill").font(.system(size: 13)).foregroundStyle(Theme.bg).frame(width: 34, height: 34).background(Theme.fg, in: Circle()) }
@@ -644,6 +700,7 @@ struct ComposerView: View {
         }
         .background(Theme.bg)
         .onReceive(NotificationCenter.default.publisher(for: .kokoInsert)) { n in if let s = n.object as? String { text = s; focused = true } }
+        .onChange(of: text) { _, t in store.host.setDraft(t) }
         .onChange(of: text) { _, t in
             if cmd == nil, t.hasPrefix("/"), t.hasSuffix(" "), t.dropFirst().dropLast().allSatisfy({ !$0.isWhitespace }), let p = store.prompts.first(where: { $0.slash == t.dropFirst().dropLast().lowercased() }) { cmd = CmdState(prompt: p); text = "" }
         }
@@ -680,6 +737,7 @@ struct ComposerView: View {
         .padding(.horizontal, label == nil ? 9 : 12).frame(height: 32)
         .background(on ? Color.accentColor.opacity(0.14) : Color.clear, in: Capsule())
         .overlay(Capsule().stroke(on ? Color.accentColor.opacity(0.3) : Theme.line))
+        .fixedSize()
     }
 
     func submit() {

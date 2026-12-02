@@ -32,6 +32,7 @@
 		280A8DB3CDDDE3235B0EDADF /* gpt-5.1-chat-latest.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8FFBDA8FE0A6EE4C3506CC41 /* gpt-5.1-chat-latest.webp */; };
 		2D4417A2574BD7607F382998 /* dall-e-3.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9A495B33F87747C61BA52569 /* dall-e-3.webp */; };
 		2EA18244AF95F1454A0AD44A /* sora-2.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6C404925B18C76A77A887004 /* sora-2.webp */; };
+		31487636D27B2166563A188A /* PluginJS.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9530CA63D41E9CEC6266117 /* PluginJS.swift */; };
 		31C885A3A9576A2FB3821F1F /* text-embedding-3-small.webp in Resources */ = {isa = PBXBuildFile; fileRef = 76160A5705629F594F1C77BF /* text-embedding-3-small.webp */; };
 		32D69994C946C7A83A18A41E /* gpt-5.1-2025-11-13.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7F380496F24ED2E6F0B99FD4 /* gpt-5.1-2025-11-13.webp */; };
 		3435179044C689FF81822B04 /* gpt-image-1-mini.webp in Resources */ = {isa = PBXBuildFile; fileRef = 34F034218BA7B06EAD497356 /* gpt-image-1-mini.webp */; };
@@ -53,6 +54,7 @@
 		4DD6D86964E369810CAF1795 /* grok-4-0709.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6126F407C3C8BF964EB92628 /* grok-4-0709.webp */; };
 		4F97F47A89D00BC81C1D197E /* gpt-realtime-1.5.webp in Resources */ = {isa = PBXBuildFile; fileRef = 604A08CE1973811EEA6D8A08 /* gpt-realtime-1.5.webp */; };
 		5112097694D7716E851B0410 /* tts-1-hd-1106.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1713A759004FE70719336152 /* tts-1-hd-1106.webp */; };
+		520038CBA460AB4C264212E8 /* PluginViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9553C9200CBD17A4123C3C09 /* PluginViews.swift */; };
 		523B8CB072296B89E6304CF9 /* gpt-5.3-codex.webp in Resources */ = {isa = PBXBuildFile; fileRef = 49FCF33291AB2F57725AD03B /* gpt-5.3-codex.webp */; };
 		5347A9EE3BC886B744A30B98 /* claude-sonnet-4-5-20250929.webp in Resources */ = {isa = PBXBuildFile; fileRef = 95980573D8FEC90CD01554AA /* claude-sonnet-4-5-20250929.webp */; };
 		53C1B2F62D79BD2FEB5F326B /* grok-3-mini.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1DA45BDE9570BDAF9F093D4C /* grok-3-mini.webp */; };
@@ -132,6 +134,7 @@
 		DB2485518114CCBC068CA15D /* qwen-vl-plus.webp in Resources */ = {isa = PBXBuildFile; fileRef = D705A072784B0FD4E78D9E9E /* qwen-vl-plus.webp */; };
 		E0EA74C799BF79FB412EFED1 /* Run.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D48CF27474DCBA2C4BA00A9 /* Run.swift */; };
 		E158C5A447667CA9D2DB8548 /* o1-pro.webp in Resources */ = {isa = PBXBuildFile; fileRef = D05FDDF5FB8B04003AF4873A /* o1-pro.webp */; };
+		E823199A3102F3E2075C701E /* Plugins.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF10760BD9A6ECD2148B9129 /* Plugins.swift */; };
 		E8643A56786CDB2B8877A986 /* claude-opus-4-5-20251101.webp in Resources */ = {isa = PBXBuildFile; fileRef = 54A7FCD6A8B4C85936F3ECB4 /* claude-opus-4-5-20251101.webp */; };
 		EAF79C6D1E69D202AB93896C /* gpt-4-0613.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0801162AB335805EFFF709CD /* gpt-4-0613.webp */; };
 		EB9197B829C9FE5E741767AC /* sonar.webp in Resources */ = {isa = PBXBuildFile; fileRef = 237EDECBA11BA390C69762AE /* sonar.webp */; };
@@ -229,6 +232,7 @@
 		8EFC505974906A2A59353D5F /* magistral-small-latest.webp */ = {isa = PBXFileReference; path = "magistral-small-latest.webp"; sourceTree = "<group>"; };
 		8FFBDA8FE0A6EE4C3506CC41 /* gpt-5.1-chat-latest.webp */ = {isa = PBXFileReference; path = "gpt-5.1-chat-latest.webp"; sourceTree = "<group>"; };
 		908024D0BB6CF70DB3C45BFE /* sonar-reasoning-pro.webp */ = {isa = PBXFileReference; path = "sonar-reasoning-pro.webp"; sourceTree = "<group>"; };
+		9553C9200CBD17A4123C3C09 /* PluginViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginViews.swift; sourceTree = "<group>"; };
 		95980573D8FEC90CD01554AA /* claude-sonnet-4-5-20250929.webp */ = {isa = PBXFileReference; path = "claude-sonnet-4-5-20250929.webp"; sourceTree = "<group>"; };
 		9651B598ACF3C11A1F2B76C8 /* o1.webp */ = {isa = PBXFileReference; path = o1.webp; sourceTree = "<group>"; };
 		995EA58214737619CB022743 /* gpt-4o-transcribe-diarize.webp */ = {isa = PBXFileReference; path = "gpt-4o-transcribe-diarize.webp"; sourceTree = "<group>"; };
@@ -249,6 +253,7 @@
 		ADDB332EA2584DE51FE7B7E3 /* PromptViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptViews.swift; sourceTree = "<group>"; };
 		AE1095CFCC863DFAEC4CF84E /* o4-mini-deepresearch.webp */ = {isa = PBXFileReference; path = "o4-mini-deepresearch.webp"; sourceTree = "<group>"; };
 		AEDFFFA3FAF49489E970CD3D /* davinci-002.webp */ = {isa = PBXFileReference; path = "davinci-002.webp"; sourceTree = "<group>"; };
+		AF10760BD9A6ECD2148B9129 /* Plugins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plugins.swift; sourceTree = "<group>"; };
 		B0D608CF5F05648F75015F5E /* grok-3.webp */ = {isa = PBXFileReference; path = "grok-3.webp"; sourceTree = "<group>"; };
 		B4A1AE05852EF8887755A01C /* gpt-4o-realtime-preview.webp */ = {isa = PBXFileReference; path = "gpt-4o-realtime-preview.webp"; sourceTree = "<group>"; };
 		B72585421AD2B2DC0AB54C9E /* gpt-5.5.webp */ = {isa = PBXFileReference; path = "gpt-5.5.webp"; sourceTree = "<group>"; };
@@ -277,6 +282,7 @@
 		E12F257F088B4E6740AF73AF /* ModelIcons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ModelIcons; path = KokoChat/ModelIcons; sourceTree = SOURCE_ROOT; };
 		E1FECA2B1359F59F937764EE /* gpt-3.5-turbo-instruct.webp */ = {isa = PBXFileReference; path = "gpt-3.5-turbo-instruct.webp"; sourceTree = "<group>"; };
 		E4A58A8D2BD8760EE4D64441 /* o4-mini-deep-research.webp */ = {isa = PBXFileReference; path = "o4-mini-deep-research.webp"; sourceTree = "<group>"; };
+		E9530CA63D41E9CEC6266117 /* PluginJS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginJS.swift; sourceTree = "<group>"; };
 		EE14198384056468D40D0DA0 /* gpt-3.5-turbo.webp */ = {isa = PBXFileReference; path = "gpt-3.5-turbo.webp"; sourceTree = "<group>"; };
 		F0E5ACD18638C5FE80090036 /* text-moderation-latest.webp */ = {isa = PBXFileReference; path = "text-moderation-latest.webp"; sourceTree = "<group>"; };
 		F16294BB5F71A23817BCC005 /* deepseek-chat.webp */ = {isa = PBXFileReference; path = "deepseek-chat.webp"; sourceTree = "<group>"; };
@@ -317,6 +323,9 @@
 				856770C4ABBD4F3849EF6B35 /* Info.plist */,
 				2AC6AA75A9AC6F2A159B5FDC /* Markdown.swift */,
 				AC5FF86C0B9A33815B411734 /* Models.swift */,
+				E9530CA63D41E9CEC6266117 /* PluginJS.swift */,
+				AF10760BD9A6ECD2148B9129 /* Plugins.swift */,
+				9553C9200CBD17A4123C3C09 /* PluginViews.swift */,
 				ADDB332EA2584DE51FE7B7E3 /* PromptViews.swift */,
 				1D48CF27474DCBA2C4BA00A9 /* Run.swift */,
 				13BCE1E3978994B2FDD26D2D /* SettingsViews.swift */,
@@ -663,6 +672,9 @@
 				1D6DEEC28740CAFF532AB310 /* Engine.swift in Sources */,
 				7D06903BC99B610E8061E428 /* Markdown.swift in Sources */,
 				86D8C86984810702733E6F6B /* Models.swift in Sources */,
+				31487636D27B2166563A188A /* PluginJS.swift in Sources */,
+				520038CBA460AB4C264212E8 /* PluginViews.swift in Sources */,
+				E823199A3102F3E2075C701E /* Plugins.swift in Sources */,
 				028F064ABEA93C4C9F0FA97B /* PromptViews.swift in Sources */,
 				E0EA74C799BF79FB412EFED1 /* Run.swift in Sources */,
 				9545FAD4F7C67B4C40860232 /* SettingsViews.swift in Sources */,
