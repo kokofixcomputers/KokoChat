@@ -35,6 +35,7 @@ export const PRESETS: Preset[] = [
   { id: 'mistral', name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', apiMode: 'responses', keyUrl: 'https://console.mistral.ai/api-keys', color: '#fa520f' },
   { id: 'xai', name: 'xAI', baseUrl: 'https://api.x.ai/v1', apiMode: 'responses', keyUrl: 'https://console.x.ai', color: '#111827' },
   { id: 'gemini', name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', apiMode: 'chat', keyUrl: 'https://aistudio.google.com/apikey', color: '#3b82f6', filter: (id) => /^(gemini|gemma)/.test(id) && !/(embedding|tts|image|live|aqa|imagen|veo|robotics|transcribe|native-audio)/.test(id) },
+  { id: 'cohere', name: 'Cohere', baseUrl: 'https://api.cohere.ai/compatibility/v1', apiMode: 'chat', keyUrl: 'https://dashboard.cohere.com/api-keys', color: '#39594d', hint: 'Command models (OpenAI-compatible API)', filter: (id) => /^(command|c4ai|aya)/.test(id) && !/(embed|rerank)/.test(id) },
   { id: 'qwen', name: 'Alibaba Qwen', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', apiMode: 'chat', keyUrl: 'https://modelstudio.console.alibabacloud.com/?tab=playground#/api-key', color: '#615ced', hint: 'DashScope (international)' },
   { id: 'zai', name: 'Z.ai (GLM)', baseUrl: 'https://api.z.ai/api/paas/v4', apiMode: 'responses', keyUrl: 'https://z.ai/manage-apikey/apikey-list', color: '#111827' },
   { id: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434/v1', apiMode: 'responses', keyOptional: true, keyUrl: 'https://ollama.com/download', color: '#78716c', hint: 'Local — no key needed' },
@@ -153,8 +154,8 @@ export function supportsReasoning(p: Provider, model: string) {
   if (p.forceReasoning) return true
   // Claude models that support extended thinking
   if (p.apiMode === 'anthropic') return /claude-(3-7|(opus|sonnet|haiku)-[4-9])/.test(model)
-  if (p.preset === 'openai') return /^(o\d|gpt-5|codex)/.test(model) && !/chat-latest/.test(model)
-  if (p.preset === 'openrouter') return /(o\d|gpt-5|gpt-oss|deepseek-r1|claude|gemini|grok|qwen3)/.test(model)
+  if (p.preset === 'openai') return /^(o\d|gpt-(?:[5-9]|\d{2,})|codex)/.test(model) && !/chat-latest/.test(model)
+  if (p.preset === 'openrouter') return /(o\d|gpt-(?:[5-9]|\d{2,})|gpt-oss|deepseek-r1|claude|gemini|grok|qwen3)/.test(model)
   if (p.preset === 'gemini') return /^gemini-(2\.5|3|4)/.test(model)
   if (p.preset === 'groq') return /(gpt-oss|qwen3)/.test(model)
   if (p.preset === 'xai') return /(grok-3-mini|grok-4)/.test(model)

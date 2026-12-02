@@ -383,7 +383,7 @@ final class Syncer {
         var w = shadow("provider:" + p.id) ?? [:]
         w["id"] = p.id; w["preset"] = p.preset; w["name"] = p.name; w["baseUrl"] = p.baseUrl
         w["apiKey"] = p.apiKey; w["apiMode"] = p.apiMode.rawValue
-        w["models"] = p.models.map { m -> Dict in var d: Dict = ["id": m.id]; put(&d, "created", m.created); put(&d, "vision", m.vision); put(&d, "reasoning", m.reasoning); return d }
+        w["models"] = p.models.map { m -> Dict in var d: Dict = ["id": m.id]; put(&d, "created", m.created); put(&d, "vision", m.vision); put(&d, "reasoning", m.reasoning); put(&d, "tools", m.tools); return d }
         put(&w, "accountId", p.accountId); put(&w, "forceReasoning", p.forceReasoning)
         return w
     }
@@ -391,7 +391,7 @@ final class Syncer {
         guard let id = w["id"] as? String, let name = w["name"] as? String else { return nil }
         let models = asDicts(w["models"]).compactMap { m -> ModelInfo? in
             guard let mid = m["id"] as? String else { return nil }
-            return ModelInfo(id: mid, created: (m["created"] as? NSNumber)?.doubleValue, vision: m["vision"] as? Bool, reasoning: m["reasoning"] as? Bool)
+            return ModelInfo(id: mid, created: (m["created"] as? NSNumber)?.doubleValue, vision: m["vision"] as? Bool, reasoning: m["reasoning"] as? Bool, tools: m["tools"] as? Bool)
         }
         var p = Provider(id: id, preset: w["preset"] as? String ?? "custom", name: name, baseUrl: w["baseUrl"] as? String ?? "",
                          apiMode: ApiMode(rawValue: w["apiMode"] as? String ?? "") ?? .chat, models: models,

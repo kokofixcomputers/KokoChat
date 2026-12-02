@@ -12,7 +12,7 @@ import './landing.css'
 const REPO = 'https://github.com/kokofixcomputers/KokoChat'
 const DOWNLOAD = `${REPO}/releases/latest`
 
-const PROVIDERS: [string, string][] = [['OpenAI', '#10a37f'], ['Anthropic', '#d97757'], ['Google Gemini', '#3b82f6'], ['OpenRouter', '#6366f1'], ['Groq', '#f55036'], ['Mistral', '#fa520f'], ['DeepSeek', '#4d6bfe'], ['xAI', '#6b7280'], ['Together AI', '#0f6fff'], ['Qwen', '#615ced'], ['Z.ai', '#374151'], ['Cloudflare', '#f6821f'], ['Ollama', '#78716c'], ['LM Studio', '#8b5cf6'], ['Any compatible API', '#0ea5e9']]
+const PROVIDERS: [string, string][] = [['OpenAI', '#10a37f'], ['Anthropic', '#d97757'], ['Google Gemini', '#3b82f6'], ['OpenRouter', '#6366f1'], ['Groq', '#f55036'], ['Mistral', '#fa520f'], ['Cohere', '#39594d'], ['DeepSeek', '#4d6bfe'], ['xAI', '#6b7280'], ['Together AI', '#0f6fff'], ['Qwen', '#615ced'], ['Z.ai', '#374151'], ['Cloudflare', '#f6821f'], ['Ollama', '#78716c'], ['LM Studio', '#8b5cf6'], ['Any compatible API', '#0ea5e9']]
 
 const SHOTS = [
   { id: 'chart', label: 'Search & charts', icon: <BarChart3 size={15} />, title: 'Ask a question, get an answer you can see', text: 'Web search with numbered citations, and live charts that open beside the chat.', alt: 'A chat that searched the web, with cited sources and a bar chart of planet diameters in a side panel' },

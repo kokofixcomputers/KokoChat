@@ -70,8 +70,8 @@ func supportsReasoning(_ p: Provider, _ model: String) -> Bool {
     func m(_ pat: String) -> Bool { model.range(of: pat, options: .regularExpression) != nil }
     if p.apiMode == .anthropic { return m("claude-(3-7|(opus|sonnet|haiku)-[4-9]|(opus|sonnet|haiku)-[4-9])") || m("claude-(opus|sonnet|haiku)-") }
     switch p.preset {
-    case "openai": return m("^(o\\d|gpt-5|codex)") && !m("chat-latest")
-    case "openrouter": return m("(o\\d|gpt-5|gpt-oss|deepseek-r1|claude|gemini|grok|qwen3)")
+    case "openai": return m("^(o\\d|gpt-([5-9]|\\d{2,})|codex)") && !m("chat-latest")
+    case "openrouter": return m("(o\\d|gpt-([5-9]|\\d{2,})|gpt-oss|deepseek-r1|claude|gemini|grok|qwen3)")
     case "gemini": return m("^gemini-(2\\.5|3|4)")
     case "groq": return m("(gpt-oss|qwen3)")
     case "xai": return m("(grok-3-mini|grok-4)")
@@ -91,7 +91,7 @@ func parseModels(_ json: Any, _ p: Provider) -> [ModelInfo] {
         if let c = m["created"] as? Double { info.created = c }
         else if let s = m["created_at"] as? String, let d = ISO8601DateFormatter().date(from: s) { info.created = d.timeIntervalSince1970 }
         if let arch = m["architecture"] as? [String: Any], let ins = arch["input_modalities"] as? [String] { info.vision = ins.contains("image") }
-        if let sp = m["supported_parameters"] as? [String], !sp.isEmpty { info.reasoning = sp.contains("reasoning") }
+        if let sp = m["supported_parameters"] as? [String], !sp.isEmpty { info.reasoning = sp.contains("reasoning"); info.tools = sp.contains("tools") }
         if let pr = m["pricing"] as? [String: Any] {
             if "\(pr["prompt"] ?? "")" == "0" && "\(pr["completion"] ?? "")" == "0" { info.free = true }
         }

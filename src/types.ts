@@ -24,6 +24,7 @@ export interface ModelInfo {
   /** from the server's model list, when it says */
   vision?: boolean
   reasoning?: boolean
+  tools?: boolean
 }
 
 export interface Attachment {

@@ -49,6 +49,7 @@ struct ModelInfo: Codable, Hashable, Identifiable {
     var created: Double?
     var vision: Bool?
     var reasoning: Bool?
+    var tools: Bool?
     var free: Bool?
 }
 
@@ -96,6 +97,8 @@ let PRESETS: [Preset] = [
     Preset(id: "xai", name: "xAI", baseUrl: "https://api.x.ai/v1", apiMode: .responses, keyUrl: "https://console.x.ai", color: "111827"),
     Preset(id: "gemini", name: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiMode: .chat, keyUrl: "https://aistudio.google.com/apikey", color: "3b82f6",
            filter: { rx($0, "^(gemini|gemma)") && !rx($0, "(embedding|tts|image|live|aqa|imagen|veo|robotics|transcribe|native-audio)") }),
+    Preset(id: "cohere", name: "Cohere", baseUrl: "https://api.cohere.ai/compatibility/v1", apiMode: .chat, hint: "Command models (OpenAI-compatible API)", keyUrl: "https://dashboard.cohere.com/api-keys", color: "39594d",
+           filter: { rx($0, "^(command|c4ai|aya)") && !rx($0, "(embed|rerank)") }),
     Preset(id: "qwen", name: "Alibaba Qwen", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", apiMode: .chat, hint: "DashScope (international)", keyUrl: "https://modelstudio.console.alibabacloud.com/?tab=playground#/api-key", color: "615ced"),
     Preset(id: "zai", name: "Z.ai (GLM)", baseUrl: "https://api.z.ai/api/paas/v4", apiMode: .responses, keyUrl: "https://z.ai/manage-apikey/apikey-list", color: "111827"),
     Preset(id: "ollama", name: "Ollama", baseUrl: "http://localhost:11434/v1", apiMode: .responses, keyOptional: true, hint: "Local, no key needed. On a phone use your computer's address.", keyUrl: "https://ollama.com/download", color: "78716c"),

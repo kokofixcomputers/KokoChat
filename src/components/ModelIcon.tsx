@@ -19,7 +19,7 @@ const FAMILY: [RegExp, string][] = [
   [/^(command|c4ai)/, 'command-r-08-2024'],
   [/^gpt-oss/, 'gpt-oss-120b'],
   [/^o\d/, 'o3'],
-  [/^gpt-5/, 'gpt-5'],
+  [/^gpt-(?:[5-9]|\d{2,})/, 'gpt-5'],
   [/^gpt-4/, 'gpt-4o'],
   [/^gpt/, 'gpt-5'],
 ]

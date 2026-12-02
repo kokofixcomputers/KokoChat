@@ -79,6 +79,13 @@ Object.assign(TABLE, {
   'qwen-mt-plus': Q(2.46, 7.37), 'qwen-mt-flash': Q(0.16, 0.49), 'qwen-mt-lite': Q(0.12, 0.36),
 } satisfies Record<string, Price>)
 
+// Cohere, xAI and DeepSeek (list prices; the providers' own pricing pages)
+Object.assign(TABLE, {
+  'command-a': P(2.5, undefined, 10), 'command-r-plus': P(2.5, undefined, 10), 'command-r7b': P(0.0375, undefined, 0.15), 'command-r': P(0.15, undefined, 0.6),
+  'grok-4-fast': P(0.2, 0.05, 0.5), 'grok-4': P(3, 0.75, 15), 'grok-3-mini': P(0.3, 0.075, 0.5), 'grok-3': P(3, 0.75, 15), 'grok-code-fast-1': P(0.2, 0.02, 1.5),
+  'deepseek-chat': P(0.28, 0.028, 0.42), 'deepseek-reasoner': P(0.28, 0.028, 0.42),
+} satisfies Record<string, Price>)
+
 const KEYS = Object.keys(TABLE).sort((a, b) => b.length - a.length)
 
 /** "anthropic/claude-sonnet-4.5-20250929" -> "claude-sonnet-4-5" */
@@ -97,6 +104,16 @@ export function priceFor(model: string, overrides?: Overrides): Price | null {
   if (o) return { in: o.in, out: o.out, cached: o.cached }
   for (const k of KEYS) if (m === k || (m.startsWith(k) && /^[-]/.test(m.slice(k.length)))) return TABLE[k]
   return null
+}
+
+/** Current list price (USD per 1M tokens, input and output) for showing beside a model; null when unknown or free. */
+export function listPrice(model: string, overrides?: Overrides): { in: number; out: number } | null {
+  const base = priceFor(model, overrides)
+  if (!base) return null
+  const now = new Date()
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
+  const cur = base.then && today >= base.then.from ? { ...base, ...base.then } : base
+  return cur.in + cur.out > 0 ? { in: cur.in, out: cur.out } : null
 }
 
 export interface Tokens { input: number; output: number; cached?: number; cacheWrite?: number }
@@ -149,4 +166,19 @@ export function imageCost(model: string, o: { quality?: string; size?: string; u
   }
   if (p.est) return p.est[o.quality === 'low' ? 0 : o.quality === 'high' ? 2 : 1]
   return o.size === '2K' && p.perImage2k ? p.perImage2k : p.perImage ?? null
+}
+
+/* ---------------------------- speech to text ---------------------------- */
+// USD per minute of audio (OpenAI pricing page, 2026-12-02). Live/realtime models are listed for reference; the app uses /audio/transcriptions.
+const STT: Record<string, number> = {
+  'gpt-transcribe': 0.0045, 'gpt-4o-transcribe-diarize': 0.006, 'gpt-4o-transcribe': 0.006, 'gpt-4o-mini-transcribe': 0.003, 'whisper-1': 0.006,
+  'gpt-live-transcribe': 0.017, 'gpt-realtime-whisper': 0.017, 'gpt-realtime-translate': 0.034,
+}
+const STT_KEYS = Object.keys(STT).sort((a, b) => b.length - a.length)
+
+/** Cost in USD of transcribing `seconds` of audio, or null when the model has no known price. */
+export function sttCost(model: string, seconds: number): number | null {
+  const m = normalizeModel(model)
+  const k = STT_KEYS.find((x) => m === x || (m.startsWith(x) && m[x.length] === '-'))
+  return k ? (STT[k] * seconds) / 60 : null
 }

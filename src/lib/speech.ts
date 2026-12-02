@@ -4,7 +4,7 @@ import { useStore } from '../store'
 
 /* ------------------------------ helpers ------------------------------ */
 export const STT_SUGGESTIONS: Record<string, string[]> = {
-  openai: ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'],
+  openai: ['gpt-transcribe', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe-diarize', 'whisper-1'],
   groq: ['whisper-large-v3-turbo', 'whisper-large-v3'],
 }
 export const TTS_SUGGESTIONS: Record<string, string[]> = { openai: ['gpt-4o-mini-tts', 'tts-1', 'tts-1-hd'] }

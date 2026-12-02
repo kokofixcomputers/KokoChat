@@ -16,6 +16,8 @@ enum Pricing {
         "claude-sonnet-4-6": (3, 15), "claude-sonnet-4-5": (3, 15), "claude-sonnet-4": (3, 15), "claude-haiku-5-5": (0.1, 0.5), "claude-haiku-4-5": (1, 5),
         "gemini-3.1-pro": (2, 12), "gemini-3-flash": (0.5, 3), "gemini-2.5-pro": (1.25, 10), "gemini-2.5-flash": (0.3, 2.5),
         "deepseek-chat": (0.28, 0.42), "deepseek-reasoner": (0.28, 0.42),
+        "command-a": (2.5, 10), "command-r-plus": (2.5, 10), "command-r7b": (0.0375, 0.15), "command-r": (0.15, 0.6),
+        "grok-4-fast": (0.2, 0.5), "grok-4": (3, 15), "grok-3-mini": (0.3, 0.5), "grok-3": (3, 15), "grok-code-fast-1": (0.2, 1.5),
     ]
 
     static func price(_ model: String, _ overrides: [String: [Double]]) -> (Double, Double)? {
@@ -35,6 +37,8 @@ enum Pricing {
         guard let p = price(r.model, o) else { return nil }
         return (Double(r.tokensIn) * p.0 + Double(r.tokensOut) * p.1) / 1e6
     }
+    /// compact price for a model list, e.g. 2.5 or 10 or 0.15
+    static func short(_ n: Double) -> String { n >= 10 ? String(Int(n.rounded())) : n >= 1 ? String(format: "%g", (n * 100).rounded() / 100) : String(format: "%g", (n * 1000).rounded() / 1000) }
     static func usd(_ n: Double) -> String { n == 0 ? "$0" : n < 0.01 ? String(format: "$%.4f", n) : n < 1 ? String(format: "$%.3f", n) : n < 100 ? String(format: "$%.2f", n) : "$" + Int(n.rounded()).formatted() }
     static func tokens(_ n: Int) -> String { n >= 1_000_000_000 ? String(format: "%.2fB", Double(n) / 1e9) : n >= 1_000_000 ? String(format: "%.2fM", Double(n) / 1e6) : n >= 1000 ? String(format: "%.1fK", Double(n) / 1e3) : "\(n)" }
 }

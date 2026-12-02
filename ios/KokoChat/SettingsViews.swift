@@ -7,7 +7,7 @@ enum ModelIcons {
     static let family: [(String, String)] = [
         ("^claude", "claude-opus-4-6"), ("^(gemini|gemma)", "gemini-2.5-pro"), ("^grok", "grok-4-0709"), ("^deepseek", "deepseek-chat"),
         ("^(qwen|qwq)", "qwen3-max"), ("^(mistral|ministral|magistral|open-mistral|codestral|pixtral)", "mistral-large-latest"),
-        ("^(command|c4ai)", "command-r-08-2024"), ("^gpt-oss", "gpt-oss-120b"), ("^o\\d", "o3"), ("^gpt-5", "gpt-5"), ("^gpt-4", "gpt-4o"), ("^gpt", "gpt-5"),
+        ("^(command|c4ai)", "command-r-08-2024"), ("^gpt-oss", "gpt-oss-120b"), ("^o\\d", "o3"), ("^gpt-([5-9]|\\d{2,})", "gpt-5"), ("^gpt-4", "gpt-4o"), ("^gpt", "gpt-5"),
     ]
     static func load(_ name: String) -> UIImage? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "webp", subdirectory: "ModelIcons") ?? Bundle.main.url(forResource: name, withExtension: "webp") else { return nil }
@@ -44,7 +44,7 @@ struct ModelIconView: View {
 
 // MARK: - Badges
 
-func looksVision(_ id: String) -> Bool { id.range(of: "(gpt-4o|gpt-4\\.1|gpt-5|^o[134]|claude|gemini|vision|-vl|llava|pixtral|grok-4|gemma-3|mistral-(medium|small|large)|llama-?4)", options: [.regularExpression, .caseInsensitive]) != nil }
+func looksVision(_ id: String) -> Bool { id.range(of: "(gpt-4o|gpt-4\\.1|gpt-([5-9]|\\d{2,})|^o[134]|claude|gemini|vision|-vl|llava|pixtral|grok-4|gemma-3|mistral-(medium|small|large)|llama-?4)", options: [.regularExpression, .caseInsensitive]) != nil }
 
 struct Badge: View {
     let text: String
@@ -52,15 +52,34 @@ struct Badge: View {
     var body: some View { Text(text).font(.system(size: 10, weight: .semibold)).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.18), in: Capsule()).foregroundStyle(color) }
 }
 
+struct CapBadge: View {
+    let symbol: String
+    let color: Color
+    let label: String
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 18)
+            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).foregroundStyle(color)
+            .accessibilityLabel(label)
+    }
+}
+
 struct ModelBadges: View {
+    @Environment(Store.self) private var store
     let model: ModelInfo
     let provider: Provider
     var body: some View {
         HStack(spacing: 4) {
             if provider.isLocal { Badge(text: "Local", color: .purple) }
             if model.free == true { Badge(text: "Free", color: .green) }
-            if model.vision ?? looksVision(model.id) { Badge(text: "Vision", color: .blue) }
-            if model.reasoning ?? supportsReasoning(provider, model.id) { Badge(text: "Reasoning", color: .orange) }
+            let c = modelCaps(model.id, vision: model.vision, reasoning: (model.reasoning == true || supportsReasoning(provider, model.id)) ? true : nil, tools: model.tools)
+            if c.reasoning { CapBadge(symbol: "brain", color: .orange, label: "Reasoning") }
+            if c.vision { CapBadge(symbol: "eye", color: .blue, label: "Vision") }
+            if c.tools { CapBadge(symbol: "wrench.and.screwdriver", color: .teal, label: "Tools") }
+            if c.long { CapBadge(symbol: "text.book.closed", color: .indigo, label: "Long context") }
+            if model.free != true, let p = Pricing.price(model.id, store.settings.priceOverrides), p.0 + p.1 > 0 {
+                Text("$" + Pricing.short(p.0) + " in · $" + Pricing.short(p.1) + " out").font(.system(size: 10, weight: .medium).monospacedDigit()).foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 2).background(Color.secondary.opacity(0.12), in: Capsule())
+            }
         }
     }
 }

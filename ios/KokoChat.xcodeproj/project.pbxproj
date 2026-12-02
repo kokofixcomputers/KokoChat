@@ -138,6 +138,7 @@
 		D6373F9F44E924F6A65EF43B /* Sandbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1DD861A8F1672280E289CA3 /* Sandbox.swift */; };
 		D65B9FFDB2D2066318F0FFF1 /* gpt-4.1-nano.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2754CF3DA7E5CC45364B788F /* gpt-4.1-nano.webp */; };
 		D9A9872708D7B3CAE2684B8D /* gpt-5.1-codex-max.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3AEEABAD2FFB7FD5F767C694 /* gpt-5.1-codex-max.webp */; };
+		DA4AE3210850DC0C8D4744FF /* ModelCaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = B876ADD4DEB34CE583A9CE31 /* ModelCaps.swift */; };
 		DA77D058FA4C6680CFC829A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 108AE5E4F5DAF7AECDA6C3CF /* Assets.xcassets */; };
 		DAA2A4062A1F8A824750A4F2 /* gpt-4o-mini-tts.webp in Resources */ = {isa = PBXBuildFile; fileRef = D4BAEC2D64408555F9C45503 /* gpt-4o-mini-tts.webp */; };
 		DB2485518114CCBC068CA15D /* qwen-vl-plus.webp in Resources */ = {isa = PBXBuildFile; fileRef = D705A072784B0FD4E78D9E9E /* qwen-vl-plus.webp */; };
@@ -279,6 +280,7 @@
 		B10164594FB2DC9D02841D9C /* Ask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ask.swift; sourceTree = "<group>"; };
 		B4A1AE05852EF8887755A01C /* gpt-4o-realtime-preview.webp */ = {isa = PBXFileReference; path = "gpt-4o-realtime-preview.webp"; sourceTree = "<group>"; };
 		B72585421AD2B2DC0AB54C9E /* gpt-5.5.webp */ = {isa = PBXFileReference; path = "gpt-5.5.webp"; sourceTree = "<group>"; };
+		B876ADD4DEB34CE583A9CE31 /* ModelCaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCaps.swift; sourceTree = "<group>"; };
 		BCD14307430807BDDBBA3394 /* dagre.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = dagre.min.js; sourceTree = "<group>"; };
 		C1B1DEA8F1456613DE659BAF /* gpt-5-pro.webp */ = {isa = PBXFileReference; path = "gpt-5-pro.webp"; sourceTree = "<group>"; };
 		C20C06915C2495FDF0B05E86 /* gpt-4.1.webp */ = {isa = PBXFileReference; path = "gpt-4.1.webp"; sourceTree = "<group>"; };
@@ -355,6 +357,7 @@
 				4B57C2958892CEDF954AF88B /* Integrations.swift */,
 				2AC6AA75A9AC6F2A159B5FDC /* Markdown.swift */,
 				4838205EED7AC00F46C846F6 /* Mcp.swift */,
+				B876ADD4DEB34CE583A9CE31 /* ModelCaps.swift */,
 				AC5FF86C0B9A33815B411734 /* Models.swift */,
 				89485438D0074CE5ECCAB9E9 /* OneMinAuth.swift */,
 				E9530CA63D41E9CEC6266117 /* PluginJS.swift */,
@@ -717,6 +720,7 @@
 				5C496212CFA8BE8687308F0C /* Integrations.swift in Sources */,
 				7D06903BC99B610E8061E428 /* Markdown.swift in Sources */,
 				12A350CB777443F3957A0F4D /* Mcp.swift in Sources */,
+				DA4AE3210850DC0C8D4744FF /* ModelCaps.swift in Sources */,
 				86D8C86984810702733E6F6B /* Models.swift in Sources */,
 				F781A94707D6320A8932B375 /* OneMinAuth.swift in Sources */,
 				31487636D27B2166563A188A /* PluginJS.swift in Sources */,
