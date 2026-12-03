@@ -66,13 +66,62 @@ private struct ChartBody: View {
     var data: [Dict] { (spec["data"] as? [Any])?.compactMap { $0 as? Dict } ?? [] }
     var xKey: String { spec["xKey"] as? String ?? (type == "scatter" || type == "bubble" ? "x" : "name") }
 
+    @State private var selX: String?
+    @State private var selN: Double?
+    @State private var selAngle: Double?
+
     func str(_ v: Any?) -> String { if let s = v as? String { return s }; if let n = v as? NSNumber { return n.stringValue }; return "" }
+    func fmt(_ v: Double) -> String { v.formatted(.number.grouping(.automatic).precision(.fractionLength(0...2))) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let t = spec["title"] as? String { Text(t).font(.headline) }
+            readout.frame(minHeight: 52, alignment: .topLeading)
             chart.frame(height: 340)
         }
+    }
+
+    /// the exact numbers for what you tapped
+    @ViewBuilder var readout: some View {
+        let ser = ChartSpec.series(spec)
+        if type == "pie" {
+            let key = ser.first?.key ?? ""
+            let rows = data.map { (name: str($0[xKey]), v: ChartSpec.num($0[key]) ?? 0) }
+            let total = rows.reduce(0) { $0 + $1.v }
+            if let a = selAngle, let r = pieRow(rows.map(\.v), a) {
+                card(rows[r].name, [(ser.first?.label ?? "Value", fmt(rows[r].v) + (total > 0 ? "  ·  \((rows[r].v / total * 100).formatted(.number.precision(.fractionLength(1))))%" : ""))], color: CHART_PALETTE[r % 8])
+            } else { hint }
+        } else if type == "scatter" || type == "bubble" {
+            if let p = nearestScatter() { card(p.title, p.lines, color: CHART_PALETTE[0]) } else { hint }
+        } else if let x = selX, let row = data.first(where: { str($0[xKey]) == x }) {
+            card(x, ser.compactMap { s in ChartSpec.num(row[s.key]).map { (s.label, fmt($0)) } }, color: nil)
+        } else { hint }
+    }
+    var hint: some View { Text("Tap the chart to see exact numbers").font(.footnote).foregroundStyle(.secondary) }
+    func card(_ title: String, _ lines: [(String, String)], color: Color?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) { if let color { Circle().fill(color).frame(width: 8, height: 8) }; Text(title).font(.subheadline.weight(.semibold)) }
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                HStack { Text(l.0).foregroundStyle(.secondary); Spacer(minLength: 12); Text(l.1).monospacedDigit().fontWeight(.medium) }.font(.footnote)
+            }
+        }
+        .padding(10).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+    func pieRow(_ vals: [Double], _ angle: Double) -> Int? {
+        var acc = 0.0
+        for (i, v) in vals.enumerated() { acc += v; if angle <= acc { return i } }
+        return vals.isEmpty ? nil : vals.count - 1
+    }
+    func nearestScatter() -> (title: String, lines: [(String, String)])? {
+        guard let sx = selN else { return nil }
+        let ser = ChartSpec.series(spec)
+        let yKey = spec["yKey"] as? String ?? ser.first?.key ?? "y"
+        let rows = data.filter { ChartSpec.num($0[xKey]) != nil && ChartSpec.num($0[yKey]) != nil }
+        guard let d = rows.min(by: { abs(ChartSpec.num($0[xKey])! - sx) < abs(ChartSpec.num($1[xKey])! - sx) }) else { return nil }
+        var lines = [(xKey, fmt(ChartSpec.num(d[xKey])!)), (yKey, fmt(ChartSpec.num(d[yKey])!))]
+        if let k = spec["sizeKey"] as? String, let v = ChartSpec.num(d[k]) { lines.append((k, fmt(v))) }
+        let title = (spec["labelKey"] as? String).map { str(d[$0]) } ?? ""
+        return (title.isEmpty ? "Point" : title, lines)
     }
 
     @ViewBuilder var chart: some View {
@@ -81,10 +130,23 @@ private struct ChartBody: View {
             let key = ser.first?.key ?? ""
             let rows = data.enumerated().map { (i, d) in (name: str(d[xKey]), v: ChartSpec.num(d[key]) ?? 0, i: i) }
             Chart(rows, id: \.i) { r in
-                SectorMark(angle: .value("Value", r.v), innerRadius: .ratio(0.55), angularInset: 2).cornerRadius(6)
+                SectorMark(angle: .value("Value", r.v), innerRadius: .ratio(0.55), outerRadius: selAngle.flatMap { pieRow(rows.map(\.v), $0) } == r.i ? .ratio(1.0) : .ratio(0.92), angularInset: 2).cornerRadius(6)
                     .foregroundStyle(by: .value("Name", r.name))
+                    .opacity(selAngle == nil || selAngle.flatMap { pieRow(rows.map(\.v), $0) } == r.i ? 1 : 0.45)
             }
             .chartForegroundStyleScale(domain: rows.map(\.name), range: rows.indices.map { CHART_PALETTE[$0 % 8] })
+            .chartOverlay { proxy in
+                GeometryReader { g in
+                    Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                        guard let pf = proxy.plotFrame else { return }
+                        let f = g[pf]
+                        let dx = v.location.x - f.midX, dy = v.location.y - f.midY
+                        var a = atan2(dx, -dy); if a < 0 { a += 2 * .pi }
+                        let total = rows.reduce(0) { $0 + $1.v }
+                        selAngle = a / (2 * .pi) * total
+                    })
+                }
+            }
         } else if type == "scatter" || type == "bubble" {
             let yKey = spec["yKey"] as? String ?? ser.first?.key ?? "y"
             let sizeKey = spec["sizeKey"] as? String, groupKey = spec["groupKey"] as? String, labelKey = spec["labelKey"] as? String
@@ -103,10 +165,19 @@ private struct ChartBody: View {
             }
             .chartForegroundStyleScale(domain: groups, range: groups.indices.map { CHART_PALETTE[$0 % 8] })
             .chartLegend(groups.count > 1 ? .visible : .hidden)
+            .chartOverlay { proxy in
+                GeometryReader { g in
+                    Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                        guard let pf = proxy.plotFrame else { return }
+                        selN = proxy.value(atX: v.location.x - g[pf].origin.x, as: Double.self)
+                    })
+                }
+            }
         } else {
             let pts: [Pt] = ser.flatMap { s in data.compactMap { d in ChartSpec.num(d[s.key]).map { Pt(x: str(d[xKey]), xn: nil, y: $0, series: s.label, size: nil, label: nil) } } }
             let names = ser.map(\.label)
             Chart(pts) { p in
+                if let x = selX, x == p.x { RuleMark(x: .value(xKey, x)).foregroundStyle(Color.secondary.opacity(0.35)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3])) }
                 switch type {
                 case "line": LineMark(x: .value(xKey, p.x), y: .value("Value", p.y)).foregroundStyle(by: .value("Series", p.series)).interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 2.5))
                 case "area": AreaMark(x: .value(xKey, p.x), y: .value("Value", p.y), stacking: .unstacked).foregroundStyle(by: .value("Series", p.series)).interpolationMethod(.monotone).opacity(0.5)
@@ -115,6 +186,14 @@ private struct ChartBody: View {
             }
             .chartForegroundStyleScale(domain: names, range: names.indices.map { CHART_PALETTE[$0 % 8] })
             .chartLegend(names.count > 1 ? .visible : .hidden)
+            .chartOverlay { proxy in
+                GeometryReader { g in
+                    Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                        guard let pf = proxy.plotFrame else { return }
+                        selX = proxy.value(atX: v.location.x - g[pf].origin.x, as: String.self)
+                    })
+                }
+            }
         }
     }
 }

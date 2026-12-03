@@ -74,7 +74,7 @@ async function getKey(pass: string, salt: string): Promise<CryptoKey> {
   return key
 }
 
-async function encode(sync: SyncState, value: unknown): Promise<string> {
+export async function encode(sync: SyncState, value: unknown): Promise<string> {
   const plain = JSON.stringify(value)
   if (!sync.passphrase) return plain
   const key = await getKey(sync.passphrase, sync.salt)
@@ -83,7 +83,7 @@ async function encode(sync: SyncState, value: unknown): Promise<string> {
   return JSON.stringify({ e: 1, iv: b64(iv), ct: b64(ct) })
 }
 
-async function decode(sync: SyncState, raw: string): Promise<any> {
+export async function decode(sync: SyncState, raw: string): Promise<any> {
   const j = JSON.parse(raw)
   if (j && j.e === 1 && typeof j.ct === 'string') {
     if (!sync.passphrase) throw new SyncError('This account uses end-to-end encryption. Enter your passphrase in Settings → Sync.', 'passphrase')
@@ -97,7 +97,7 @@ async function decode(sync: SyncState, raw: string): Promise<any> {
 }
 
 /* ------------------------------- http -------------------------------- */
-async function api<T>(sync: Pick<SyncState, 'url' | 'token'>, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(sync: Pick<SyncState, 'url' | 'token'>, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response
   try {
     res = await fetch(sync.url + path, {

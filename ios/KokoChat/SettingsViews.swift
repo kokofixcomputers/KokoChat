@@ -164,6 +164,7 @@ struct SettingsView: View {
                     Picker(selection: $store.settings.effort) { ForEach(Effort.allCases) { Text($0.label).tag($0) } } label: { Label("Reasoning effort", systemImage: "brain") }
                     NavigationLink { AdvancedView() } label: { Label("Advanced model settings", systemImage: "slider.horizontal.3") }
                     NavigationLink { SystemPromptView() } label: { Label("System prompt", systemImage: "text.alignleft") }
+                    NavigationLink { KnowledgeView() } label: { Label("Knowledge base", systemImage: "doc.text.magnifyingglass") }
                 }
                 Section("Tools") {
                     NavigationLink { ToolsView() } label: { Label("Web search, artifacts, images", systemImage: "wrench.and.screwdriver") }
@@ -382,6 +383,12 @@ struct ToolsView: View {
             Section(footer: Text("After each reply the model suggests a few questions you can tap. Uses one extra short request per reply.")) {
                 Toggle("Follow-up suggestions", isOn: $store.settings.followUps)
             }
+            Section(header: Text("Notifications"), footer: Text("When the app is not in front: a notification when the AI finishes a reply, and when it asks you a question. The app gets a short extra time to finish after you leave it.")) {
+                Toggle("Notifications", isOn: Binding(get: { store.settings.notifyEnabled }, set: { v in store.settings.notifyEnabled = v; if v { Task { _ = await Notifier.shared.ensurePermission() } } }))
+                Toggle("When a reply finishes", isOn: $store.settings.notifyOnFinish).disabled(!store.settings.notifyEnabled)
+                Toggle("When the AI asks me something", isOn: $store.settings.notifyOnApproval).disabled(!store.settings.notifyEnabled)
+                Toggle("Sound", isOn: $store.settings.notifySound).disabled(!store.settings.notifyEnabled)
+            }
             Section(header: Text("Artifacts"), footer: Text("Web pages, SVGs, diagrams, documents and code files the AI makes open in their own view.")) {
                 Toggle("Enable artifacts", isOn: $store.settings.artifactsEnabled)
             }
@@ -508,11 +515,21 @@ struct ProjectEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State var project: Project
+    @State private var showFiles = false
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Name", text: $project.name)
                 Section("Instructions") { TextEditor(text: $project.instructions).frame(minHeight: 180) }
+                Section(header: Text("Files"), footer: Text("PDFs and documents every chat in this project can search.")) {
+                    ForEach(KbStore.shared.files.filter { $0.projectId == project.id }) { f in Text(f.name).font(.subheadline) }
+                        .onDelete { idx in let mine = KbStore.shared.files.filter { $0.projectId == project.id }; KbStore.shared.remove(idx.map { mine[$0].id }) }
+                    Button { showFiles = true } label: { Label(KbStore.shared.busy ?? "Add file", systemImage: "plus") }.disabled(KbStore.shared.busy != nil)
+                }
+            }
+            .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
+                guard case .success(let urls) = r else { return }
+                Task { for u in urls { do { try await KbStore.shared.index(url: u, settings: store.settings, providers: store.providers, projectId: project.id) } catch { store.note((error as? ApiError)?.message ?? error.localizedDescription) } } }
             }
             .navigationTitle("Project").navigationBarTitleDisplayMode(.inline)
             .toolbar {

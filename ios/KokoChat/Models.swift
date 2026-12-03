@@ -126,7 +126,7 @@ struct Attachment: Codable, Identifiable, Hashable {
     var id: String = uid()
     var name: String
     var mime: String
-    var kind: String          // "image" or "text"
+    var kind: String          // "image", "text" or "kb" (indexed file; `text` holds its id)
     var text: String?
     var isImage: Bool { kind == "image" }
     var url: URL { Persistence.attachmentsDir.appendingPathComponent(id) }
@@ -155,12 +155,18 @@ struct Block: Codable, Identifiable, Hashable {
     var artifactId: String?
     var sources: [Source]?
     var newCount: Int?
+    var todos: [Todo]?              // todo_write: the list as written at that moment
     var phase: String?             // ask_user: "asking" while waiting for the user
     var answers: [String: String]? // ask_user: question id -> answer
     var skipped: Bool?
+    var diff: BlockDiff?            // code tools: what an edit changed
+    var summary: String?
     var startedAt: Double = nowTs()
     var endedAt: Double?
 }
+
+struct DiffLine: Codable, Hashable { var t: String; var n: Int; var s: String }
+struct BlockDiff: Codable, Hashable { var added: Int; var removed: Int; var lines: [DiffLine] }
 
 struct Artifact: Codable, Identifiable, Hashable {
     var id: String = uid()
@@ -230,7 +236,13 @@ struct Chat: Codable, Identifiable, Hashable {
     var sandbox: ChatSandbox?
     var deleted: [String]?
     var shares: [ChatShare]?
+    var todos: [Todo]?
+    /// a Code session running on one of the user's computers (never synced; the phone only relays)
+    var remote: RemoteInfo?
 }
+
+struct RemoteApproval: Codable, Hashable, Identifiable { var id: String; var kind: String; var title: String; var detail: String?; var risky: String?; var purpose: String?; var rule: String? }
+struct RemoteInfo: Codable, Hashable { var hostId: String; var hostName: String = ""; var cwd: String = ""; var running = false; var perm = "auto"; var approvals: [RemoteApproval] = [] }
 
 struct Project: Codable, Identifiable, Hashable {
     var id: String = uid()
@@ -335,6 +347,13 @@ struct Settings: Codable {
     var priceOverrides: [String: [Double]] = [:]
     var deepResearch = false
     var followUps = true
+    var ragEmbed = false
+    var ragProviderId = ""
+    var ragModel = ""
+    var notifyEnabled = true
+    var notifyOnFinish = true
+    var notifyOnApproval = true
+    var notifySound = true
     var githubEnabled = false
     var wikipediaEnabled = false
     var hfEnabled = false

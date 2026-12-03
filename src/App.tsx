@@ -16,6 +16,7 @@ import { Toasts } from './components/Toasts'
 import { readChatsJson } from './lib/exporter'
 import { toast } from './lib/toast'
 import { startAutoSync } from './lib/sync'
+import { startRemoteHost } from './lib/remoteHost'
 import { Onboarding } from './components/Onboarding'
 import { SelectionQuote } from './components/SelectionQuote'
 import { ShareDialog } from './components/ShareDialog'
@@ -129,7 +130,7 @@ export default function App() {
       await useStore.getState().send(p.text || 'What is on this screenshot? Describe it and point out anything notable.', att)
     })
   }, [hydrated])
-  useEffect(() => { if (hydrated) { startAutoSync(); startPlugins(); void resumeOneMinSignIn(); if (isDesktop()) startScheduler() } }, [hydrated])
+  useEffect(() => { if (hydrated) { startAutoSync(); startPlugins(); void resumeOneMinSignIn(); if (isDesktop()) { startScheduler(); startRemoteHost() } } }, [hydrated])
   // only once saved data has loaded: changing anything earlier saves the empty starting state over it
   useEffect(() => { if (hydrated && innerWidth < 900) setSidebar(false) }, [hydrated]) // eslint-disable-line
 

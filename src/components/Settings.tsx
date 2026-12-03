@@ -32,6 +32,7 @@ import { PromptEditor } from './PromptBuilder'
 import { PluginsSettings } from './PluginsSettings'
 import { MemorySettings } from './MemoryUI'
 import { QuickAskSettings } from './QuickAskSettings'
+import { RemoteCodeSettings } from './RemoteCodeSettings'
 import { OneMinSignIn } from './OneMinSignIn'
 import { NotificationSettings } from './NotificationSettings'
 import { Blocks, Brain } from 'lucide-react'
@@ -826,6 +827,7 @@ function General() {
       <Appearance />
       <NotificationSettings />
       {isDesktop() && <QuickAskSettings />}
+      {isDesktop() && <RemoteCodeSettings />}
       <FilesSettings />
       <section className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface/50 p-4">
         <div><div className="text-sm font-medium">Follow-up suggestions</div><div className="text-xs text-muted">After each reply, the model suggests a few questions you can tap to ask next. Uses one extra short request per reply.</div></div>

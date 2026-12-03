@@ -13,12 +13,20 @@ struct KokoChatApp: App {
             RootView()
                 .environment(store)
                 .tint(accentColor(store.settings))
+                // also tint the window itself: pushed pages and sheets sometimes fall back to the system blue otherwise
+                .onChange(of: store.settings.accent, initial: true) { _, _ in applyWindowTint(accentColor(store.settings)) }
+                .onChange(of: phase) { _, _ in applyWindowTint(accentColor(store.settings)) }
                 .preferredColorScheme(store.settings.theme == "light" ? .light : store.settings.theme == "dark" ? .dark : nil)
-                .onChange(of: phase) { _, p in if p != .active { store.flush() } else { store.syncer.schedule(0.4) } }
+                .onChange(of: phase) { _, p in store.appActive = p == .active; if p != .active { store.flush() } else { store.syncer.schedule(0.4) } }
+                .task { Notifier.shared.install(); Notifier.shared.openChat = { id in store.activeChatId = id }
+                }
         }
     }
 }
 
+@MainActor func applyWindowTint(_ c: Color) {
+    for s in UIApplication.shared.connectedScenes { for w in (s as? UIWindowScene)?.windows ?? [] { w.tintColor = UIColor(c) } }
+}
 @MainActor func accentColor(_ s: Settings) -> Color { ThemeOverrides.shared.color("accent") ?? color(hex: ACCENTS.first { $0.0 == s.accent }?.1 ?? "10a37f") }
 func bodyFont(_ s: Settings, _ size: CGFloat) -> Font {
     let d: Font.Design = s.fontDesign == "serif" ? .serif : s.fontDesign == "mono" ? .monospaced : s.fontDesign == "rounded" ? .rounded : .default
@@ -40,7 +48,7 @@ struct RootView: View {
             SidebarView(search: $search, showSettings: $showSettings, column: $column)
         } detail: {
             NavigationStack {
-                if let id = store.activeChatId, store.chat(id) != nil { ChatView(chatId: id).id(id) }
+                if let id = store.activeChatId, let c = store.chat(id) { if c.remote != nil { RemoteChatScreen(chatId: id).id(id) } else { ChatView(chatId: id).id(id) } }
                 else { WelcomeView(showSettings: $showSettings) }
             }
         }
@@ -98,6 +106,7 @@ struct SidebarView: View {
     @State private var renaming: Chat?
     @State private var renameText = ""
     @State private var showProjects = false
+    @State private var showCode = false
 
     private func snippet(_ c: Chat) -> String? {
         guard !search.isEmpty else { return nil }
@@ -114,7 +123,7 @@ struct SidebarView: View {
 
     private var filtered: [Chat] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        let visible = store.chats
+        let visible = store.chats.filter { $0.remote == nil }
         if q.isEmpty { return visible }
         return visible.filter { c in c.title.lowercased().contains(q) || c.messages.contains { ($0.text ?? "").lowercased().contains(q) || $0.plainText.lowercased().contains(q) } }
     }
@@ -162,10 +171,12 @@ struct SidebarView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { Button { showSettings = true } label: { Image(systemName: "gearshape") } }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { showCode = true } label: { Image(systemName: "terminal") }
                 Button { showProjects = true } label: { Image(systemName: "folder.badge.plus") }
             }
         }
         .sheet(isPresented: $showProjects) { ProjectsView() }
+        .sheet(isPresented: $showCode) { RemoteCodeView(column: $column) }
         .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $renameText)
             Button("Save") { if let r = renaming { store.renameChat(r.id, renameText) } }
@@ -185,7 +196,7 @@ struct SidebarView: View {
         .tag(c.id)
         .listRowSeparator(.hidden)
         .listRowBackground(Capsule().fill(store.activeChatId == c.id ? Color.primary.opacity(0.08) : Color.clear).padding(.horizontal, 6))
-        .swipeActions(edge: .trailing) { Button(role: .destructive) { store.deleteChat(c.id) } label: { Label("Delete", systemImage: "trash") } }
+        .swipeActions(edge: .trailing) { Button(role: .destructive) { store.deleteChat(c.id) } label: { Label("Delete", systemImage: "trash") }.tint(.red) }
         .swipeActions(edge: .leading) { Button { store.togglePin(c.id) } label: { Label(c.pinned ? "Unpin" : "Pin", systemImage: "pin") }.tint(.orange) }
         .contextMenu {
             Button { store.togglePin(c.id) } label: { Label(c.pinned ? "Unpin" : "Pin", systemImage: "pin") }
@@ -262,6 +273,7 @@ struct ChatView: View {
                     }
                     .animation(.easeOut(duration: 0.15), value: atBottom)
                 }
+                TodoPanel(chatId: chatId)
                 ComposerView(chatId: chatId)
             }
         }
@@ -384,8 +396,9 @@ struct MessageView: View {
                 switch b.type {
                 case "reasoning": ReasoningView(block: b, streaming: message.status == "streaming")
                 case "tool" where b.name == "ask_user": AskCard(block: b)
+                case "tool" where b.name == "todo_write": TodoCard(block: b)
                 case "tool":
-                    if let a = message.artifacts.first(where: { $0.id == b.artifactId }), ["create_artifact", "generate_image", "generate_video", "sandbox_artifact", "sandbox_expose_port"].contains(b.name) { ArtifactCard(artifact: a, open: openArtifact) }
+                    if let a = message.artifacts.first(where: { $0.id == b.artifactId }), ["create_artifact", "create_presentation", "generate_image", "generate_video", "sandbox_artifact", "sandbox_expose_port"].contains(b.name) { ArtifactCard(artifact: a, open: openArtifact) }
                     else { ToolPill(block: b, artifact: nil, open: openArtifact) }
                 default: MarkdownView(text: b.text, size: 16 * store.settings.fontScale).font(bodyFont(store.settings, 16))
                 }
@@ -525,6 +538,7 @@ struct ToolPill: View {
         switch block.name {
         case "web_search": return running ? "Searching the web" : failed ? "Search failed" : "Searched the web"
         case "read_url": return running ? "Reading \(host)" : failed ? "Couldn't read \(host)" : "Read \(host)"
+        case "create_presentation": return running ? "Building \((args["title"] as? String) ?? "presentation")" : "Built \((args["title"] as? String) ?? "presentation")"
         case "create_artifact": return running ? "Creating \((args["title"] as? String) ?? "artifact")" : "Created \((args["title"] as? String) ?? "artifact")"
         case "generate_image": return running ? "Generating an image" : failed ? "Image failed" : "Generated an image"
         case "generate_video": return running ? "Generating a video" : failed ? "Video failed" : "Generated a video"
@@ -536,6 +550,19 @@ struct ToolPill: View {
         case "memory_save": return running ? "Saving to memory" : "Saved to memory"
         case "memory_forget": return "Removed a memory"
         case "memory_search": return "Searched memory"
+        case "read_file", "edit_file", "append_file", "write_file", "list_files", "find_files", "search_code", "run_command":
+            let path = (args["path"] as? String).map { ($0 as NSString).lastPathComponent } ?? ""
+            let cmd = ((args["command"] as? String) ?? "").split(separator: "\n").first.map { String($0.prefix(60)) } ?? ""
+            switch block.name {
+            case "read_file": return (running ? "Reading " : "Read ") + path
+            case "edit_file": return (running ? "Editing " : "Edited ") + path
+            case "append_file": return (running ? "Adding to " : "Added to ") + path
+            case "write_file": return (running ? "Writing " : "Wrote ") + path
+            case "list_files": return running ? "Listing files" : "Listed files"
+            case "find_files": return running ? "Finding files" : "Found files"
+            case "search_code": return (running ? "Searching code for " : "Searched code for ") + "“\((args["pattern"] as? String) ?? "")”"
+            default: return (running ? "Running " : failed ? "Failed: " : "Ran ") + cmd
+            }
         default:
             if let d = Integrations.describe(block.name, args) { return (running ? d.present : failed ? "Couldn't use" : d.past) + (d.subject.isEmpty ? "" : " \(d.subject)") }
             return block.name
@@ -552,17 +579,26 @@ struct ToolPill: View {
         switch block.name {
         case "web_search": return "globe"
         case "read_url": return "doc.text"
+        case "create_presentation": return "rectangle.on.rectangle.angled"
+        case "run_command": return "terminal"
+        case "read_file", "list_files", "find_files", "search_code": return "doc.text.magnifyingglass"
+        case "edit_file", "append_file", "write_file": return "pencil"
         case "create_artifact": return "rectangle.on.rectangle"
         case "generate_image": return "photo"
         default: return Integrations.describe(block.name, args)?.icon ?? "brain.head.profile"
         }
     }
     var results: [Source] { block.sources ?? [] }
+    static let codeNames: Set<String> = ["read_file", "edit_file", "append_file", "write_file", "list_files", "find_files", "search_code", "run_command"]
+    var isCode: Bool { Self.codeNames.contains(block.name) }
+    /// text shown when a code tool call is opened: the command and its output, the listing, the lines read
+    var outputText: String { (block.result ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    var hasDetail: Bool { !results.isEmpty || (isCode && (block.diff != nil || !outputText.isEmpty || block.name == "run_command")) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                if let a = artifact { open(a) } else if !running && !results.isEmpty { withAnimation(.easeOut(duration: 0.25)) { expanded.toggle() } }
+                if let a = artifact { open(a) } else if !running && hasDetail { withAnimation(.easeOut(duration: 0.25)) { expanded.toggle() } }
             } label: {
                 HStack(spacing: 8) {
                     if running { ProgressView().controlSize(.mini) }
@@ -570,12 +606,14 @@ struct ToolPill: View {
                     Text(title).font(.footnote.weight(.medium)).shimmer(running).foregroundStyle(failed ? Color.red : Color.primary)
                     if let d = detail { Text(d).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
                     if block.name == "web_search" && !running && !failed { Text("· \(block.newCount ?? results.count) new result\((block.newCount ?? results.count) == 1 ? "" : "s")").font(.footnote).foregroundStyle(Theme.faint).lineLimit(1).fixedSize() }
-                    if !running && (!results.isEmpty || artifact != nil) { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.faint).rotationEffect(.degrees(expanded ? 90 : 0)) }
+                    if let sm = block.summary, isCode, !running { Text(sm).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted) }
+                    if !running && (hasDetail || artifact != nil) { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.faint).rotationEffect(.degrees(expanded ? 90 : 0)) }
                 }
                 .padding(.vertical, 7).padding(.leading, 12).padding(.trailing, 14)
                 .glass(100)
             }.buttonStyle(.plain)
             if failed, let r = block.result { Text(r).font(.caption).foregroundStyle(Color.red.opacity(0.8)).padding(.leading, 12) }
+            if expanded && isCode { CodeDetail(block: block, args: args, output: outputText).padding(.leading, 4) }
             if expanded {
                 VStack(spacing: 0) {
                     ForEach(results) { s in
@@ -606,6 +644,7 @@ struct ArtifactCard: View {
         case "app": return "play.rectangle"
         case "diagram": return "point.3.connected.trianglepath.dotted"
         case "chart": return "chart.bar.xaxis"
+        case "slides": return "play.rectangle.on.rectangle"
         case "html": return "globe"
         case "svg": return "scribble"
         case "code": return "chevron.left.forwardslash.chevron.right"
@@ -855,8 +894,16 @@ struct ComposerView: View {
             guard case .success(let urls) = r else { return }
             for u in urls {
                 if let ut = UTType(filenameExtension: u.pathExtension), ut.conforms(to: .image), let d = try? Data(contentsOf: u), let img = UIImage(data: d), let a = store.makeAttachment(image: img) { attachments.append(a); continue }
-                if let (t, mime) = FileText.extract(u) { attachments.append(Attachment(name: u.lastPathComponent, mime: mime, kind: "text", text: t)) }
-                else { store.note("Can't read \(u.lastPathComponent)") }
+                let isPdf = u.pathExtension.lowercased() == "pdf"
+                if let (t, mime) = FileText.extract(u), !isPdf, t.count <= 24_000 { attachments.append(Attachment(name: u.lastPathComponent, mime: mime, kind: "text", text: t)); continue }
+                // PDFs and long files are indexed and searched instead of pasted in whole
+                Task {
+                    store.note("Indexing \(u.lastPathComponent)…")
+                    do {
+                        let f = try await KbStore.shared.index(url: u, settings: store.settings, providers: store.providers)
+                        attachments.append(Attachment(name: f.name, mime: f.mime, kind: "kb", text: f.id))
+                    } catch { store.note((error as? ApiError)?.message ?? error.localizedDescription) }
+                }
             }
         }
         .alert("Microphone or speech access is off", isPresented: $dictation.denied) {
@@ -997,4 +1044,62 @@ func partialArgs(_ s: String) -> [String: Any] {
         out[k] = v
     }
     return out
+}
+
+
+/// What a code tool call did: the diff of an edit, the command and its output, or the text it returned.
+struct CodeDetail: View {
+    let block: Block
+    let args: [String: Any]
+    let output: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let d = block.diff, ["edit_file", "append_file", "write_file"].contains(block.name) {
+                header((args["path"] as? String) ?? "", "+\(d.added)  −\(d.removed)")
+                ScrollView([.horizontal, .vertical]) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(d.lines.prefix(120).enumerated()), id: \.offset) { _, l in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(l.t == "+" ? "+" : l.t == "-" ? "−" : " ").foregroundStyle(l.t == "+" ? .green : l.t == "-" ? .red : Theme.faint)
+                                Text("\(l.n)").foregroundStyle(Theme.faint).frame(width: 30, alignment: .trailing)
+                                Text(l.s.isEmpty ? " " : l.s).fixedSize(horizontal: true, vertical: false)
+                            }
+                            .font(.system(size: 11, design: .monospaced))
+                            .padding(.horizontal, 8).padding(.vertical, 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(l.t == "+" ? Color.green.opacity(0.14) : l.t == "-" ? Color.red.opacity(0.14) : Color.clear)
+                        }
+                    }
+                }.frame(maxHeight: 280)
+            } else if block.name == "run_command" {
+                let cmd = (args["command"] as? String) ?? ""
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("$ " + cmd).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).textSelection(.enabled)
+                    if !output.isEmpty { mono(output) }
+                }.padding(10)
+            } else {
+                if let p = (args["path"] as? String) ?? (args["pattern"] as? String), !p.isEmpty { header(p, nil) }
+                mono(output).padding(10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    func header(_ path: String, _ stat: String?) -> some View {
+        HStack {
+            Text(path).font(.system(size: 11.5, weight: .medium, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            if let stat { Text(stat).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.muted) }
+        }.padding(.horizontal, 10).padding(.vertical, 6).background(Color.primary.opacity(0.04))
+    }
+
+    func mono(_ s: String) -> some View {
+        let lines = s.split(separator: "\n", omittingEmptySubsequences: false)
+        let shown = lines.prefix(60).joined(separator: "\n") + (lines.count > 60 ? "\n… \(lines.count - 60) more lines" : "")
+        return ScrollView(.horizontal) { Text(shown).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: true, vertical: true) }
+    }
 }

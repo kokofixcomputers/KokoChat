@@ -45,6 +45,7 @@ final class Store {
     @ObservationIgnored let syncer = Syncer()
     private var pluginsDirty = false
     var running: Set<String> = []
+    var appActive = true
     /// tool-call blocks created while the model is still streaming: message id -> provider call index -> block id
     var liveCalls: [String: [Int: String]] = [:]
     var askWaiters: [String: CheckedContinuation<[String: String]?, Never>] = [:]
@@ -172,7 +173,8 @@ final class Store {
     func goHome() { activeChatId = nil }
 
     func deleteChat(_ id: String) {
-        stop(id)
+        if chat(id)?.remote == nil { stop(id) }
+        KbStore.shared.removeForChat(id)
         chats.removeAll { $0.id == id }
         if activeChatId == id { activeChatId = nil }
         touch(id)
@@ -192,6 +194,13 @@ final class Store {
     }
 
     func setModel(chatId: String?, provider: Provider, model: String) {
+        if let id = chatId, let r = chat(id)?.remote {
+            if let ci = chatIndex(id) { chats[ci].providerId = provider.id; chats[ci].model = model }
+            RemoteClient.shared.bind(self)
+            RemoteClient.shared.modelPinned[id] = Date()
+            Task { try? await RemoteClient.shared.command(r.hostId, ["t": "model", "chatId": id, "providerId": provider.id, "model": model]) }
+            return
+        }
         if let id = chatId, let i = chatIndex(id) { chats[i].providerId = provider.id; chats[i].model = model; touch(id) }
         settings.providerId = provider.id
         settings.model = model

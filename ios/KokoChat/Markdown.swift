@@ -45,6 +45,20 @@ enum MDParser {
                 out.append(.code(lang, body.joined(separator: "\n")))
                 continue
             }
+            if t.hasPrefix("\\[") {
+                var body: [String] = []
+                var first = String(t.dropFirst(2))
+                if first.hasSuffix("\\]") { first.removeLast(2); out.append(.math(first)); i += 1; continue }
+                if !first.isEmpty { body.append(first) }
+                i += 1
+                while i < lines.count {
+                    let l = lines[i].trimmingCharacters(in: .whitespaces)
+                    if l.hasSuffix("\\]") { let x = String(l.dropLast(2)); if !x.isEmpty { body.append(x) }; i += 1; break }
+                    body.append(lines[i]); i += 1
+                }
+                out.append(.math(body.joined(separator: "\n")))
+                continue
+            }
             if t.hasPrefix("$$") {
                 var body: [String] = []
                 var first = String(t.dropFirst(2))
@@ -117,7 +131,8 @@ enum MDParser {
 private struct CiteKey: EnvironmentKey { static let defaultValue: [Source] = [] }
 extension EnvironmentValues { var citeSources: [Source] { get { self[CiteKey.self] } set { self[CiteKey.self] = newValue } } }
 
-func inlineText(_ s: String, size: CGFloat = 16, sources: [Source] = []) -> Text {
+func inlineText(_ raw: String, size: CGFloat = 16, sources: [Source] = []) -> Text {
+    let s = Latex.inline(raw)
     var opts = AttributedString.MarkdownParsingOptions()
     opts.interpretedSyntax = .inlineOnlyPreservingWhitespace
     opts.failurePolicy = .returnPartiallyParsedIfPossible
@@ -186,9 +201,7 @@ struct MarkdownView: View {
                 case .hr:
                     Divider()
                 case .math(let m):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(m.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: size * 0.95, design: .monospaced)).padding(10)
-                    }.background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                    MathBlockView(tex: m.trimmingCharacters(in: .whitespacesAndNewlines))
                 }
             }
         }

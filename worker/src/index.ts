@@ -6,6 +6,7 @@ import { proxySandbox } from './sandbox'
 import { proxyCloudflare } from './cfproxy'
 import { transcribe } from './stt'
 import * as artifacts from './artifacts'
+import * as remote from './remote'
 import { oneMinConfig, oneMinExchange } from './oauth1min'
 import { corsHeaders, HttpError, json, type Env } from './util'
 
@@ -42,6 +43,12 @@ export default {
         else if (req.method === 'POST' && path === '/v1/artifacts') res = json(await artifacts.publish(env, s.userId, await body()))
         else if (req.method === 'GET' && path === '/v1/artifacts') res = json(await artifacts.list(env, s.userId))
         else if (req.method === 'DELETE' && path.startsWith('/v1/artifacts/')) res = json(await artifacts.unpublish(env, s.userId, path.slice('/v1/artifacts/'.length)))
+        else if (req.method === 'POST' && path === '/v1/remote/poll') res = json(await remote.poll(env, s.userId, await body()))
+        else if (req.method === 'POST' && path === '/v1/remote/leave') res = json(await remote.leave(env, s.userId, await body()))
+        else if (req.method === 'GET' && path === '/v1/remote/hosts') res = json(await remote.hosts(env, s.userId))
+        else if (req.method === 'POST' && path === '/v1/remote/cmd') res = json(await remote.command(env, s.userId, await body()))
+        else if (req.method === 'POST' && path === '/v1/remote/state/put') res = json(await remote.putState(env, s.userId, await body()))
+        else if (req.method === 'POST' && path === '/v1/remote/state/get') res = json(await remote.getState(env, s.userId, await body()))
         else if (req.method === 'POST' && path === '/v1/stt') res = await transcribe(env, req)
         else if (req.method === 'POST' && path === '/v1/shares') res = json(await shares.createShare(env, s.userId, await body()))
         else if (req.method === 'GET' && path === '/v1/shares') res = json(await shares.listShares(env, s.userId))

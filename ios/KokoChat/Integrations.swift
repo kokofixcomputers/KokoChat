@@ -55,6 +55,7 @@ enum Integrations {
     /// how a call reads to the user
     static func describe(_ tool: String, _ a: [String: Any]) -> (present: String, past: String, subject: String, icon: String)? {
         if GoogleTools.owns(tool) { return GoogleTools.describe(tool, a) }
+        if KbTools.owns(tool) { return KbTools.describe(tool, a) }
         guard let d = owner(tool) else { return nil }
         func s(_ k: String) -> String { (a[k] as? String) ?? "" }
         let repo = GH.parse(s("repo")).map { "\($0.owner)/\($0.repo)" } ?? s("repo")

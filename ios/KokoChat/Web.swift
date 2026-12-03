@@ -56,7 +56,7 @@ struct ArtifactSheet: View {
         }
     }
 
-    var canPreview: Bool { ["html", "svg", "diagram", "chart", "markdown", "image", "video", "app"].contains(artifact.kind) }
+    var canPreview: Bool { ["html", "svg", "diagram", "chart", "markdown", "image", "video", "app", "slides"].contains(artifact.kind) }
 
     var body: some View {
         NavigationStack {
@@ -71,6 +71,7 @@ struct ArtifactSheet: View {
                     case "svg": HTMLView(html: ArtifactHTML.svg(artifact.content))
                     case "diagram": HTMLView(html: DiagramHTML.page(artifact.content))
                     case "chart": ChartArtifactView(content: artifact.content)
+                    case "slides": SlidesArtifactView(artifact: artifact)
                     case "video": VideoArtifactView(artifact: artifact)
                     case "app": URLWebView(url: artifact.content)
                     case "markdown": ScrollView { MarkdownView(text: artifact.content).padding() }

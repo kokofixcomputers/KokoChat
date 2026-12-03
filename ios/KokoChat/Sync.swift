@@ -231,14 +231,14 @@ final class Syncer {
         if let c = keyCache, c.0 == id { return c.1 }
         let k = deriveKey(cfg.passphrase, cfg.salt); keyCache = (id, k); return k
     }
-    private func encode(_ v: Any) throws -> String {
+    func encode(_ v: Any) throws -> String {
         let plain = try JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed])
         if cfg.passphrase.isEmpty { return String(data: plain, encoding: .utf8) ?? "" }
         let sealed = try AES.GCM.seal(plain, using: key())
         let e: Dict = ["e": 1, "iv": Data(sealed.nonce).base64EncodedString(), "ct": (sealed.ciphertext + sealed.tag).base64EncodedString()]
         return String(data: try JSONSerialization.data(withJSONObject: e), encoding: .utf8) ?? ""
     }
-    private func decode(_ raw: String) throws -> Dict {
+    func decode(_ raw: String) throws -> Dict {
         guard let o = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: [.fragmentsAllowed]) else { throw SyncError(message: "Bad data from the server.") }
         if let j = o as? Dict, j["e"] as? Int == 1, let ct = j["ct"] as? String, let iv = j["iv"] as? String {
             if cfg.passphrase.isEmpty { throw SyncError(message: "This account uses end-to-end encryption. Enter your passphrase in Settings → Sync.", code: "passphrase") }
@@ -262,7 +262,7 @@ final class Syncer {
         for p in store.providers { items["provider:" + p.id] = providerToWeb(p) }
         for m in store.settings.mcpServers { items["mcp:" + m.id] = mcpToWeb(m) }
         for m in store.memories { items["memory:" + m.id] = memoryToWeb(m) }
-        for c in store.chats {
+        for c in store.chats where c.remote == nil {
             let key = "chat:" + c.id
             if store.running.contains(c.id) || c.messages.contains(where: { $0.status == "streaming" }) { skip.insert(key); continue }
             let pristine = c.messages.isEmpty && c.title == "New chat" && c.system == nil
@@ -305,6 +305,8 @@ final class Syncer {
         w["prompts"] = store.prompts.map { toDict($0) }
         w["deepResearch"] = s.deepResearch
         w["followUps"] = s.followUps
+        nest("rag") { $0["embed"] = s.ragEmbed; $0["providerId"] = s.ragProviderId; $0["model"] = s.ragModel }
+        nest("notifications") { $0["enabled"] = s.notifyEnabled; $0["onFinish"] = s.notifyOnFinish; $0["onApproval"] = s.notifyOnApproval; $0["sound"] = s.notifySound }
         nest("integrations") { i in
             func sub(_ k: String, _ f: (inout Dict) -> Void) { var d = i[k] as? Dict ?? [:]; f(&d); i[k] = d }
             sub("github") { $0["enabled"] = s.githubEnabled; $0["token"] = s.githubToken }
@@ -357,6 +359,8 @@ final class Syncer {
         }
         if let v = w["deepResearch"] as? Bool { s.deepResearch = v }
         if let v = w["followUps"] as? Bool { s.followUps = v }
+        if let r = w["rag"] as? Dict { s.ragEmbed = r["embed"] as? Bool ?? s.ragEmbed; s.ragProviderId = r["providerId"] as? String ?? s.ragProviderId; s.ragModel = r["model"] as? String ?? s.ragModel }
+        if let n = w["notifications"] as? Dict { s.notifyEnabled = n["enabled"] as? Bool ?? s.notifyEnabled; s.notifyOnFinish = n["onFinish"] as? Bool ?? s.notifyOnFinish; s.notifyOnApproval = n["onApproval"] as? Bool ?? s.notifyOnApproval; s.notifySound = n["sound"] as? Bool ?? s.notifySound }
         if let i = w["integrations"] as? Dict {
             if let g = i["github"] as? Dict { s.githubEnabled = g["enabled"] as? Bool ?? s.githubEnabled; if let t = g["token"] as? String { s.githubToken = t } }
             if let g = i["wikipedia"] as? Dict { s.wikipediaEnabled = g["enabled"] as? Bool ?? s.wikipediaEnabled }
@@ -458,6 +462,7 @@ final class Syncer {
         put(&w, "providerId", c.providerId); put(&w, "model", c.model)
         put(&w, "pinned", c.pinned ? true : nil); put(&w, "titled", c.titled ? true : nil)
         put(&w, "system", c.system); put(&w, "projectId", c.projectId)
+        put(&w, "todos", (c.todos ?? []).isEmpty ? nil : c.todos!.map { ["id": $0.id, "content": $0.content, "status": $0.status] as Dict })
         put(&w, "shares", (c.shares ?? []).isEmpty ? nil : c.shares!.map { sh -> Dict in var d: Dict = ["id": sh.id, "created": ms(sh.created)]; put(&d, "expires", sh.expires.map { ms($0) }); put(&d, "size", sh.size); return d })
         if let fid = c.forkedFrom {
             let oldTitle = (sh["forkedFrom"] as? Dict)?["title"] as? String
@@ -504,6 +509,7 @@ final class Syncer {
                     d["callId"] = b.callId; d["name"] = b.name; d["args"] = b.args; d["status"] = b.status
                     put(&d, "result", b.result); put(&d, "artifactId", b.artifactId)
                     put(&d, "phase", b.phase); put(&d, "answers", b.answers); put(&d, "skipped", b.skipped)
+                    if let t = b.todos { let done = t.filter { $0.status == "completed" }.count; d["meta"] = ["todos": t.map { ["id": $0.id, "content": $0.content, "status": $0.status] as Dict }, "done": done, "total": t.count] as Dict }
                     put(&d, "sources", b.sources.map { $0.map { toDict($0) } })
                 } else { d["text"] = b.text }
                 return d
@@ -547,7 +553,7 @@ final class Syncer {
     }
 
     /// web chat JSON -> iOS chat; image bytes go to attachments/
-    private func chatFromWeb(_ w: Dict) -> Chat? {
+    func chatFromWeb(_ w: Dict) -> Chat? {
         guard let id = w["id"] as? String else { return nil }
         var d: Dict = ["id": id, "title": w["title"] as? String ?? "New chat",
                        "createdAt": sec(w["createdAt"]) ?? nowTs(), "updatedAt": sec(w["updatedAt"]) ?? nowTs(),
@@ -569,6 +575,7 @@ final class Syncer {
             return o
         }
         if !shs.isEmpty { d["shares"] = shs }
+        if let t = w["todos"] as? [Any] { d["todos"] = t }
         d["messages"] = asDicts(w["messages"]).map(messageFromWeb)
         return fromDict(d, Chat.self)
     }
@@ -604,6 +611,14 @@ final class Syncer {
             for k in ["result", "artifactId"] { if let v = b[k] as? String { o[k] = v } }
             if let e = sec(b["endedAt"]) { o["endedAt"] = e }
             if let p = b["phase"] as? String { o["phase"] = p }
+            if let t = (b["meta"] as? Dict)?["todos"] as? [Any] { o["todos"] = t }
+            if let m = b["meta"] as? Dict {
+                if let s = m["summary"] as? String { o["summary"] = s }
+                if let df = m["diff"] as? Dict, let ls = df["lines"] as? [Dict] {
+                    o["diff"] = ["added": df["added"] as? Int ?? 0, "removed": df["removed"] as? Int ?? 0,
+                                 "lines": ls.prefix(200).map { ["t": $0["t"] as? String ?? " ", "n": $0["n"] as? Int ?? 0, "s": $0["s"] as? String ?? ""] as Dict }] as Dict
+                }
+            }
             if let k = b["skipped"] as? Bool { o["skipped"] = k }
             if let a = b["answers"] as? Dict { o["answers"] = a.mapValues { ($0 as? [String])?.joined(separator: ", ") ?? ($0 as? String ?? "") } }
             if let s = b["sources"] as? [Any] { o["sources"] = s.compactMap { $0 as? Dict }.map(sourceFromWeb) }

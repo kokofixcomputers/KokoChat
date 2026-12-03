@@ -1,7 +1,7 @@
 import { layoutDeck, SLIDE_H, SLIDE_W, type Deck, type Op } from './slides'
 
 /** Write a deck as a real .pptx (shapes, text, charts and tables stay editable in PowerPoint, Keynote and Google Slides). */
-export async function buildPptx(deck: Deck, outputType: 'blob' | 'nodebuffer' = 'blob'): Promise<any> {
+export async function buildPptx(deck: Deck, outputType: 'blob' | 'nodebuffer' | 'arraybuffer' = 'blob'): Promise<any> {
   const mod: any = await import('pptxgenjs')
   const PptxGenJS = mod.default ?? mod
   const pptx = new PptxGenJS()
