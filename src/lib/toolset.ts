@@ -6,6 +6,7 @@ import { pluginTools } from './plugins'
 import { MEMORY_TOOLS } from './memory'
 import { CODE_GENERATE_IMAGE, CODE_TOOLS, isCodeChat } from './codeTools'
 import { integrationTools } from './integrations'
+import { APP_TOOLS, appControlAvailable } from './appControl'
 import { pickProvider } from './speech'
 import { ASK_USER, CREATE_ARTIFACT, CREATE_PRESENTATION, GENERATE_IMAGE, GENERATE_VIDEO, READ_URL, SANDBOX_TOOLS, WEB_SEARCH, type ToolDef } from './tools'
 
@@ -19,6 +20,7 @@ export const toolList = (o: { settings: Settings; providers: Provider[]; mcpServ
     if (o.settings.searchEnabled && o.settings.tavilyKey) c.push(WEB_SEARCH, READ_URL)
     if (o.settings.image.enabled && pickProvider(o.providers, o.settings.image.providerId, [imageProviderPref(o.settings.image.model)])) c.push(CODE_GENERATE_IMAGE)
     if (!isSubChat(o.chatId)) c.push(...AGENT_TOOLS)
+    if (o.settings.appControl && appControlAvailable()) c.push(...APP_TOOLS)
     c.push(...pluginTools())
     if (o.settings.memory.enabled && o.settings.memory.auto) c.push(...MEMORY_TOOLS)
     c.push(...buildMcp(o.mcpServers).defs)
@@ -35,6 +37,7 @@ export const toolList = (o: { settings: Settings; providers: Provider[]; mcpServ
   if (o.settings.image.enabled && pickProvider(o.providers, o.settings.image.providerId, [imageProviderPref(o.settings.image.model)])) t.push(GENERATE_IMAGE)
   if (o.settings.video.enabled && pickProvider(o.providers, o.settings.video.providerId, [/^gemini-/.test(o.settings.video.model) ? 'gemini' : 'openai'])) t.push(GENERATE_VIDEO)
   t.push(ASK_USER)
+  if (o.settings.appControl && appControlAvailable()) t.push(...APP_TOOLS)
   if (o.settings.sandbox.enabled && o.settings.sandbox.apiKey.trim()) t.push(...SANDBOX_TOOLS)
   t.push(...buildMcp(o.mcpServers).defs)
   return t

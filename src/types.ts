@@ -315,6 +315,8 @@ export interface AdvancedSettings { enabled: boolean; temperature?: number; topP
 
 export interface Settings {
   advanced?: AdvancedSettings
+  /** the assistant may ask to look at and operate other apps (macOS desktop app) */
+  appControl?: boolean
   /** system notifications when the window is not in front */
   notifications: { enabled: boolean; onFinish: boolean; onApproval: boolean; sound: boolean }
   memory: { enabled: boolean; auto: boolean }

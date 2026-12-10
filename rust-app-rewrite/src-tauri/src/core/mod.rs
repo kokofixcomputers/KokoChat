@@ -1,5 +1,6 @@
 //! A Rust port of electron/tools.cjs and electron/checkpoints.cjs. Operations take and return the same JSON as the Electron bridge,
 //! so the interface (the same React code) cannot tell the two shells apart.
+pub mod appctl;
 pub mod checkpoints;
 pub mod files;
 pub mod git;

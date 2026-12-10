@@ -9,6 +9,7 @@ import { deckAdvice, parseDeck, type Deck } from './slides'
 import { isPluginTool, runPluginTool } from './plugins'
 import { isMemoryTool, runMemoryTool } from './memory'
 import { isCodeChat, isCodeTool, runCodeTool, saveImageToProject } from './codeTools'
+import { APP_PROMPT } from './appControl'
 import { generateVideo, saveVideo, videoBackend } from './videogen'
 import { pickProvider } from './speech'
 import { recompressImage } from './images'
@@ -227,7 +228,7 @@ export const GENERATE_VIDEO: ToolDef = {
   },
 }
 
-export function systemPrompt(s: Settings, search: boolean, artifacts: boolean, chatSystem?: string, image = false, ask = false, sandbox = false, integrations = '', video = false) {
+export function systemPrompt(s: Settings, search: boolean, artifacts: boolean, chatSystem?: string, image = false, ask = false, sandbox = false, integrations = '', video = false, appControl = false) {
   const parts = [
     s.systemPrompt.trim(),
     chatSystem?.trim() ? `Custom instructions for this conversation:\n${chatSystem.trim()}` : '',
@@ -258,6 +259,7 @@ export function systemPrompt(s: Settings, search: boolean, artifacts: boolean, c
     parts.push('You can use generate_image to create images. When the user asks for an image, FIRST enhance their request yourself into a detailed prompt (subject, composition, setting, lighting, color palette, style, mood), then call generate_image with that enhanced prompt in the `prompt` argument. Do not send the user\'s bare request. Afterwards reply with at most one short sentence; do not repeat the prompt or describe the image at length.')
   if (video)
     parts.push('You can use generate_video to create short video clips. When the user asks for a video, FIRST decide it is really a video request (not an image, a chart, or just a description), then enhance their request yourself into a detailed prompt (subject and action over time, camera, setting, lighting, style, mood), then call generate_video with that enhanced prompt in the `prompt` argument. Do not send the user\'s bare request. Generation takes a while; afterwards reply with at most one short sentence and do not repeat the prompt.')
+  if (appControl) parts.push(APP_PROMPT)
   return parts.filter(Boolean).join('\n\n')
 }
 

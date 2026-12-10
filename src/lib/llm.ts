@@ -1,3 +1,4 @@
+import { appControlAvailable } from './appControl'
 import { applyAdvanced } from './advanced'
 import { useStore } from '../store'
 import type { Block, ChatSummary, Effort, McpServer, Message, Provider, Settings } from '../types'
@@ -227,7 +228,7 @@ const hasSandbox = (tools: ToolDef[]) => tools.some((t) => t.name === 'sandbox_e
 const withSummary = (note: string, sys: string) => (note ? `${sys}\n\n${note}` : sys)
 
 const MAX_STEPS = 8
-const stepsFor = (o: RunOpts) => (isCodeChat(o.chatId) ? 100 : o.settings.deepResearch ? 40 : MAX_STEPS)
+const stepsFor = (o: RunOpts) => (isCodeChat(o.chatId) ? 100 : o.settings.appControl && !o.isolated && !o.unattended && appControlAvailable() ? 60 : o.settings.deepResearch ? 40 : MAX_STEPS)
 
 /* ---------------------------- Responses API ---------------------------- */
 async function runResponses(o: RunOpts) {
@@ -252,7 +253,7 @@ async function runResponses(o: RunOpts) {
       }
     }
   }
-  const instructions = withSummary(eff.note, systemPrompt(o.settings, tools.includes(WEB_SEARCH), tools.includes(CREATE_ARTIFACT), o.chatSystem, tools.some((t) => t.name === GENERATE_IMAGE.name), tools.includes(ASK_USER), hasSandbox(tools), integrationPromptsFor(tools), tools.includes(GENERATE_VIDEO)))
+  const instructions = withSummary(eff.note, systemPrompt(o.settings, tools.includes(WEB_SEARCH), tools.includes(CREATE_ARTIFACT), o.chatSystem, tools.some((t) => t.name === GENERATE_IMAGE.name), tools.includes(ASK_USER), hasSandbox(tools), integrationPromptsFor(tools), tools.includes(GENERATE_VIDEO), tools.some((t) => t.name === 'app_open')))
   // Fully stateless: every step resends the whole conversation (no previous_response_id), so the model always sees the user's latest message.
   let convo: any[] = input
   const shotMsgs: { content: any[] }[] = []
@@ -354,7 +355,7 @@ async function runChat(o: RunOpts) {
   const tools = toolList(o)
   const eff = applySummary(o.history, o.summary)
   const shotMsgs: { content: any[] }[] = []
-  const msgs: any[] = [{ role: 'system', content: withSummary(eff.note, systemPrompt(o.settings, tools.includes(WEB_SEARCH), tools.includes(CREATE_ARTIFACT), o.chatSystem, tools.some((t) => t.name === GENERATE_IMAGE.name), tools.includes(ASK_USER), hasSandbox(tools), integrationPromptsFor(tools), tools.includes(GENERATE_VIDEO))) }]
+  const msgs: any[] = [{ role: 'system', content: withSummary(eff.note, systemPrompt(o.settings, tools.includes(WEB_SEARCH), tools.includes(CREATE_ARTIFACT), o.chatSystem, tools.some((t) => t.name === GENERATE_IMAGE.name), tools.includes(ASK_USER), hasSandbox(tools), integrationPromptsFor(tools), tools.includes(GENERATE_VIDEO), tools.some((t) => t.name === 'app_open'))) }]
   for (const h of eff.messages) {
     if (h.role === 'user') {
       const ut = userTextForModel(h.text, h.attachments, h.quotes)
@@ -469,7 +470,7 @@ async function runAnthropic(o: RunOpts) {
   const { provider: p, draft: m } = o
   const tools = toolList(o)
   const eff = applySummary(o.history, o.summary)
-  const system = withSummary(eff.note, systemPrompt(o.settings, tools.includes(WEB_SEARCH), tools.includes(CREATE_ARTIFACT), o.chatSystem, tools.some((t) => t.name === GENERATE_IMAGE.name), tools.includes(ASK_USER), hasSandbox(tools), integrationPromptsFor(tools), tools.includes(GENERATE_VIDEO)))
+  const system = withSummary(eff.note, systemPrompt(o.settings, tools.includes(WEB_SEARCH), tools.includes(CREATE_ARTIFACT), o.chatSystem, tools.some((t) => t.name === GENERATE_IMAGE.name), tools.includes(ASK_USER), hasSandbox(tools), integrationPromptsFor(tools), tools.includes(GENERATE_VIDEO), tools.some((t) => t.name === 'app_open')))
 
   const shotMsgs: { content: any[] }[] = []
   const msgs: { role: 'user' | 'assistant'; content: any[] }[] = []

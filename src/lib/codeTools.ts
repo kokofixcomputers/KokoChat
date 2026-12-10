@@ -6,6 +6,7 @@ import { looseArgs } from './integrations'
 import { BROWSER_TOOLS, isBrowserTool, runBrowserTool } from './browser'
 import { ACTION_TOOLS, isActionTool, runActionTool } from './actions'
 import { TODO_TOOL, isTodoTool, runTodoTool } from './todos'
+import { APP_TOOLS, isAppTool, runAppTool } from './appControl'
 
 /* ------------------------------- tool definitions ------------------------------- */
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
@@ -67,7 +68,7 @@ export const CODE_TOOLS: ToolDef[] = [
   },
   {
     name: 'run_command',
-    description: 'Run a shell command in the project folder and return its output and exit code. Use it for installs, builds, tests, linters, git and scripts. Each call is a fresh shell (cd does not carry over). Commands must not wait for input. The user is asked to approve most commands.',
+    description: 'Run a shell command in the project folder and return its output and exit code. Use it for installs, builds, tests, linters, git and scripts. Each call is a fresh shell (cd does not carry over). Commands must not wait for input. Keep the output short: filter long output in the command itself, with grep for the words that matter (fail, error, passed) or `| tail -n 50` for the end, and wrap the command as `(cmd; echo "exit: $?") 2>&1 | tail -n 50` to keep its exit status. The user is asked to approve most commands.',
     parameters: obj({ command: { type: 'string' }, description: { type: 'string', description: 'What this does, in a few plain words (shown to the user), e.g. "Install dependencies".' }, timeout_seconds: { type: 'number', description: 'Default 120, max 600. Start long-running servers in the background with & and redirect their output.' } }, ['command']),
   },
 ]
@@ -84,12 +85,12 @@ export const CODE_GENERATE_IMAGE: ToolDef = {
   }, ['prompt', 'path']),
 }
 
-const NAMES = new Set(CODE_TOOLS.map((t) => t.name))
+const NAMES = new Set([...CODE_TOOLS, ...APP_TOOLS].map((t) => t.name))
 export const isCodeTool = (name: string) => NAMES.has(name)
 export const isCodeChat = (chatId?: string) => !!chatId && useStore.getState().chats.find((c) => c.id === chatId)?.mode === 'code'
 
 /* ------------------------------- how a call reads ------------------------------- */
-export interface CodeDescribe { icon: 'read' | 'edit' | 'create' | 'list' | 'find' | 'search' | 'run' | 'web' | 'shot' | 'action' | 'todo'; present: string; past: string; failed: string; subject?: string; extra?: string; code?: boolean }
+export interface CodeDescribe { icon: 'read' | 'edit' | 'create' | 'list' | 'find' | 'search' | 'run' | 'web' | 'shot' | 'action' | 'todo' | 'app'; present: string; past: string; failed: string; subject?: string; extra?: string; code?: boolean }
 
 const hostOf = (u: unknown) => { try { return new URL(/^[a-z][a-z0-9+.-]*:/i.test(String(u)) ? String(u) : 'http://' + u).host } catch { return u ? String(u) : undefined } }
 const short = (s: string, n = 70) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -119,6 +120,17 @@ export function describeCode(name: string, a: Record<string, any>, meta?: Record
     case 'browser_scroll': return { icon: 'web', present: 'Scrolling', past: 'Scrolled', failed: "Couldn't scroll", subject: a.direction ? String(a.direction) : undefined }
     case 'browser_screenshot': return { icon: 'shot', present: 'Taking a screenshot', past: 'Took a screenshot', failed: "Couldn't take a screenshot" }
     case 'browser_tabs': return { icon: 'web', present: 'Checking browser tabs', past: 'Checked browser tabs', failed: "Couldn't list tabs" }
+    case 'app_list': return { icon: 'app', present: 'Checking open apps', past: 'Checked open apps', failed: "Couldn't list apps" }
+    case 'app_open': return { icon: 'app', present: 'Asking to control', past: 'Allowed to control', failed: "Couldn't control", subject: meta?.label ? String(meta.label) : a.app ? String(a.app) : undefined }
+    case 'app_screenshot': return { icon: 'shot', present: 'Looking at', past: 'Looked at', failed: "Couldn't look at", subject: meta?.label ? String(meta.label) : undefined }
+    case 'app_click': return { icon: 'app', present: 'Clicking in', past: 'Clicked in', failed: "Couldn't click in", subject: meta?.label ? String(meta.label) : undefined, extra: a.button === 'right' ? 'right-click' : Number(a.count) > 1 ? `×${a.count}` : undefined }
+    case 'app_move': return { icon: 'app', present: 'Pointing in', past: 'Pointed in', failed: "Couldn't point in", subject: meta?.label ? String(meta.label) : undefined }
+    case 'app_drag': return { icon: 'app', present: 'Dragging in', past: 'Dragged in', failed: "Couldn't drag in", subject: meta?.label ? String(meta.label) : undefined }
+    case 'app_scroll': return { icon: 'app', present: 'Scrolling', past: 'Scrolled', failed: "Couldn't scroll", subject: meta?.label ? String(meta.label) : undefined, extra: a.direction ? String(a.direction) : undefined }
+    case 'app_type': return { icon: 'app', present: 'Typing in', past: 'Typed in', failed: "Couldn't type in", subject: meta?.label ? String(meta.label) : undefined, extra: meta?.typed ? `“${short(String(meta.typed), 30)}”` : undefined }
+    case 'app_key': return { icon: 'app', present: 'Pressing', past: 'Pressed', failed: "Couldn't press", subject: a.key ? String(a.key) : undefined, extra: meta?.label ? `in ${meta.label}` : undefined }
+    case 'app_focus': return { icon: 'app', present: 'Bringing to the front', past: 'Brought to the front', failed: "Couldn't bring to the front", subject: meta?.label ? String(meta.label) : undefined }
+    case 'app_release': return { icon: 'app', present: 'Letting go of', past: 'Let go of', failed: "Couldn't let go of", subject: meta?.label ? String(meta.label) : undefined }
     default: return { icon: 'run', present: 'Running', past: 'Ran', failed: 'Command failed:', subject: a.command ? short(oneLine(String(a.command)), 80) : 'a command', code: true }
   }
 }
@@ -153,6 +165,7 @@ async function withFs<T>(ctx: Ctx, kind: 'read' | 'write', what: string, call: (
 const diffSummary = (d: { added: number; removed: number }) => `+${d.added} −${d.removed}`
 
 export async function runCodeTool(name: string, a: Record<string, any>, ctx: Ctx): Promise<{ output: string; images?: string[] }> {
+  if (isAppTool(name)) return runAppTool(name, a, ctx)
   if (isBrowserTool(name)) return runBrowserTool(name, a, ctx)
   if (isTodoTool(name)) return runTodoTool(a, { chatId: ctx.chatId, update: ctx.update })
   if (isActionTool(name)) return runActionTool(name, a, { chatId: ctx.chatId, update: ctx.update })

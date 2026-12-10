@@ -55,6 +55,7 @@ export async function installTauriBridge() {
       kill: (a) => send('pty_kill', a),
       onData: ptyData, onExit: ptyExit,
     },
+    ...(/Mac/.test(navigator.platform) ? { app: (name: string, args?: Record<string, unknown>) => call<any>('app_op', { op: name, args: args ?? {} }).catch(failed) } : {}),
     browser: (name, id, args) => call<any>('browser_op', { op: name, id, args: args ?? {} }).catch(failed),
     onBrowserOpen: browserOpen,
     onOpenSettings: (cb) => openSettings(() => cb()),

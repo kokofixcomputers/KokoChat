@@ -80,7 +80,7 @@ fn main() {
         .manage(Busy(AtomicU32::new(0)))
         .manage(quick::Quick::default())
         .invoke_handler(tauri::generate_handler![
-            commands::koko, commands::shell_kill, commands::pty_open, commands::pty_write, commands::pty_resize, commands::pty_kill,
+            commands::koko, commands::app_op, commands::shell_kill, commands::pty_open, commands::pty_write, commands::pty_resize, commands::pty_kill,
             commands::pick_folder, commands::reveal, commands::open_folder, commands::set_busy, commands::close_answer,
             notify::notify_show, notify::notify_close,
             quick::quick_get, quick::quick_set, quick::quick_hide, quick::quick_resize, quick::quick_submit, quick::quick_capture, quick::quick_open_screen_settings,
@@ -140,6 +140,7 @@ fn main() {
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
                 pty::kill_all();
+                core::appctl::stop();
                 core::shell::kill_all();
             }
             // clicking the Dock icon brings the hidden window back

@@ -62,3 +62,6 @@ ios/build
 # iOS build output
 /ios/build/
 /ios/build-sim/
+
+# macOS helper built by rust-app-rewrite/src-tauri/build.rs
+/rust-app-rewrite/src-tauri/resources/

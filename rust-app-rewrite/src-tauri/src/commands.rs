@@ -42,6 +42,14 @@ pub async fn koko(app: AppHandle, webview: Webview, op: String, args: Value) -> 
     .map_err(|e| e.to_string())
 }
 
+/// Look at and operate another app (macOS). The interface decides which app, and asks the user first.
+#[tauri::command]
+pub async fn app_op(app: AppHandle, webview: Webview, op: String, args: Value) -> Result<Value, String> {
+    trusted(&webview)?;
+    let helper = core::appctl::bundled(app.path().resource_dir().ok());
+    tauri::async_runtime::spawn_blocking(move || core::reply(core::appctl::call(&helper, &op, &args))).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn shell_kill(webview: Webview, id: String) -> Result<bool, String> {
     trusted(&webview)?;

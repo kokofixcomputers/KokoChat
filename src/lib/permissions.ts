@@ -2,7 +2,7 @@ import { useStore } from '../store'
 import { uid } from './utils'
 
 export type PermissionMode = 'ask' | 'acceptEdits' | 'auto' | 'bypass'
-export type ApprovalKind = 'edit' | 'command' | 'outside' | 'tool'
+export type ApprovalKind = 'edit' | 'command' | 'outside' | 'tool' | 'app'
 export type Decision = 'once' | 'always' | 'session' | 'deny'
 
 export interface Approval {
@@ -92,7 +92,8 @@ export async function requireApproval(chatId: string, callId: string, req: Req, 
   const st = useStore.getState()
   const mode = permissionOf(chatId)
   const cwd = st.chats.find((c) => c.id === chatId)?.cwd ?? ''
-  if (mode === 'bypass') return
+  // control of another app is asked every time, whatever the permission mode says
+  if (req.kind !== 'app' && mode === 'bypass') return
   if (req.kind === 'edit' && mode === 'acceptEdits') return
   if (req.kind === 'command' && req.detail) {
     if (!req.risky && isReadOnlyCommand(req.detail)) return
@@ -101,7 +102,7 @@ export async function requireApproval(chatId: string, callId: string, req: Req, 
     if (!req.risky && !/`|\$\(|>/.test(req.detail) && matchesRule(req.detail, rules)) return
   }
   let reviewNote = ''
-  if (mode === 'auto') {
+  if (mode === 'auto' && req.kind !== 'app') {
     if (req.kind === 'edit') return // edits inside the project can be undone
     const { reviewAction } = await import('./autoReview')
     update((b) => { b.phase = 'reviewing' })

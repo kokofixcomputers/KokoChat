@@ -6,6 +6,7 @@ import { Check, ChevronDown, Eye, EyeOff, KeyRound, Loader2, Monitor, Moon, Plug
 import { useStore } from '../store'
 import { KeyLink } from './KeyLink'
 import { AdvancedSettings } from './AdvancedSettings'
+import { AppControlSettings } from './AppControlSettings'
 import { PRESETS, cfBase, fetchProviderModels, makeProvider, presetOf } from '../lib/providers'
 import type { McpServer, Provider } from '../types'
 import { listMcpTools } from '../lib/mcp'
@@ -838,6 +839,7 @@ function General() {
         <Toggle on={!!settings.replyStats} onChange={(b) => setSettings({ replyStats: b })} />
       </section>
       <AdvancedSettings />
+      <AppControlSettings />
       <label className="text-sm font-medium">System prompt
         <textarea value={settings.systemPrompt} onChange={(e) => setSettings({ systemPrompt: e.target.value })} rows={5} className={cn(field, 'mt-2 h-auto resize-y py-2.5 font-normal leading-relaxed')} /></label>
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface/50 p-4">

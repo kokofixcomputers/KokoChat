@@ -41,10 +41,12 @@ export function shareTool(b: Tool, o: { sources: boolean }, hasArtifact: boolean
   const web = b.name === 'web_search' || b.name === 'read_url'
   const result = b.result && showsResult(b) && !(web && !o.sources) ? clip(b.result) : undefined
   const meta = b.meta ? { ...b.meta } : undefined
+  // a picture of someone's desktop app is never shared
+  if (meta && b.name.startsWith('app_')) { delete meta.thumb; delete meta.typed }
   if (meta && typeof meta.output === 'string') meta.output = clip(meta.output)
   return {
     name: b.name,
-    args: makes ? '{}' : b.name === 'ask_user' ? b.args : showsEverything(b.name) ? clip(b.args) : shortArgs(b.args),
+    args: makes ? '{}' : b.name.startsWith('app_') ? shortArgs(b.args).replace(/"text":"[^"]*",?/, '') : b.name === 'ask_user' ? b.args : showsEverything(b.name) ? clip(b.args) : shortArgs(b.args),
     status: b.status === 'done' ? 'done' : 'error',
     ...(result !== undefined ? { result } : {}),
     ...(meta ? { meta } : {}),

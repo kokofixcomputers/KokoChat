@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { askConfirm } from '../lib/confirm'
-import { ListChecks, ShieldCheck, ShieldAlert, Play, Undo2, Camera, Globe, Ban, Check, ChevronRight, CircleAlert, FilePen, FilePlus2, FileSearch, FileText, FolderTree, Loader2, Search, ShieldQuestion, Terminal } from 'lucide-react'
+import { ListChecks, ShieldCheck, ShieldAlert, Play, Undo2, Camera, Globe, Ban, Check, ChevronRight, CircleAlert, FilePen, FilePlus2, FileSearch, FileText, FolderTree, Loader2, MousePointer2, Search, ShieldQuestion, Terminal } from 'lucide-react'
 import type { Block } from '../types'
 import { useStore } from '../store'
 import { cn } from '../lib/utils'
@@ -12,9 +12,9 @@ import { toast } from '../lib/toast'
 import type { DiffLine } from '../lib/desktop'
 
 type Tool = Extract<Block, { type: 'tool' }>
-interface Meta { auto?: { decision: 'allow' | 'ask' | 'deny'; risk: string; reason: string; by: string }; thumb?: string; url?: string; title?: string; label?: string; path?: string; command?: string; description?: string; output?: string; exit?: number | string | null; summary?: string; created?: boolean; diff?: { added: number; removed: number; lines: DiffLine[]; truncated: boolean }; approval?: { id: string; kind: 'edit' | 'command' | 'outside' | 'tool'; title: string; detail?: string; risky?: string; rule?: string; state: 'pending' | 'allowed' | 'denied' } }
+interface Meta { auto?: { decision: 'allow' | 'ask' | 'deny'; risk: string; reason: string; by: string }; thumb?: string; url?: string; title?: string; label?: string; path?: string; command?: string; description?: string; output?: string; exit?: number | string | null; summary?: string; created?: boolean; diff?: { added: number; removed: number; lines: DiffLine[]; truncated: boolean }; approval?: { id: string; kind: 'edit' | 'command' | 'outside' | 'tool' | 'app'; title: string; detail?: string; risky?: string; rule?: string; state: 'pending' | 'allowed' | 'denied' } }
 
-const ICON: Record<CodeDescribe['icon'], typeof FileText> = { read: FileText, edit: FilePen, create: FilePlus2, list: FolderTree, find: FileSearch, search: Search, run: Terminal, web: Globe, shot: Camera, action: Play, todo: ListChecks }
+const ICON: Record<CodeDescribe['icon'], typeof FileText> = { read: FileText, edit: FilePen, create: FilePlus2, list: FolderTree, find: FileSearch, search: Search, run: Terminal, web: Globe, shot: Camera, action: Play, todo: ListChecks, app: MousePointer2 }
 
 /* ------------------------------------ diff ------------------------------------ */
 export function DiffView({ lines, truncated, className }: { lines: DiffLine[]; truncated?: boolean; className?: string }) {
@@ -54,13 +54,14 @@ export function ApprovalBar({ b, meta, who }: { b: Tool; meta: Meta; who?: strin
   const prev = a.kind === 'edit' ? proposedLines(b.name, args) : null
   return (
     <div className="flex flex-col gap-2.5 border-t border-line bg-accent-soft/40 px-3.5 py-3">
-      <div className="flex items-start gap-2 text-[13.5px] font-medium"><ShieldQuestion size={16} className="mt-0.5 shrink-0 text-accent" /><span>{who ? `${who} wants to: ` : ''}{a.kind === 'command' ? 'Allow this command?' : a.kind === 'edit' ? `Allow this change?` : 'Allow this?'}</span></div>
+      <div className="flex items-start gap-2 text-[13.5px] font-medium"><ShieldQuestion size={16} className="mt-0.5 shrink-0 text-accent" /><span>{who ? `${who} wants to: ` : ''}{a.kind === 'command' ? 'Allow this command?' : a.kind === 'edit' ? `Allow this change?` : a.kind === 'app' ? 'Let the assistant control this app?' : 'Allow this?'}</span></div>
       {a.risky && <div className="flex items-start gap-2 rounded-xl bg-danger/10 px-3 py-2 text-[13px] text-danger"><CircleAlert size={15} className="mt-0.5 shrink-0" />{a.risky}</div>}
       {a.kind === 'command' && a.detail && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[12.5px]">{a.detail}</pre>}
+      {a.kind === 'app' && <p className="text-[13px] leading-relaxed text-muted">It will be able to take screenshots of this app, move its own cursor, click, type and press shortcuts there, even while the app is behind other windows. Your mouse and keyboard keep working normally. This lasts for this chat. It cannot see other apps, and you can stop it at any time with the stop button.</p>}
       {a.kind !== 'command' && a.detail && <div className="break-all rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[12.5px]">{a.detail}</div>}
       {prev && <DiffView lines={prev} />}
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => decide(a.id, 'once')} className={cn(btn, 'bg-fg text-bg')}>{a.kind === 'command' ? 'Run' : 'Allow'}</button>
+        <button onClick={() => decide(a.id, 'once')} className={cn(btn, 'bg-fg text-bg')}>{a.kind === 'command' ? 'Run' : a.kind === 'app' ? 'Allow for this chat' : 'Allow'}</button>
         {a.kind === 'command' && a.rule && !a.risky && <button onClick={() => decide(a.id, 'always')} className={cn(btn, 'bg-fg/8 hover:bg-fg/12')}>Always allow <code className="font-mono text-[12px]">{a.rule}</code></button>}
         {a.kind === 'edit' && <button onClick={() => decide(a.id, 'session')} className={cn(btn, 'bg-fg/8 hover:bg-fg/12')}>Allow all edits this session</button>}
         <button onClick={() => decide(a.id, 'deny')} className={cn(btn, 'text-muted hover:bg-danger/10 hover:text-danger')}>Deny</button>

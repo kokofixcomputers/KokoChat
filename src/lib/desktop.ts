@@ -29,6 +29,8 @@ export interface KokoApi {
     readRaw: (a: Paths & { path: string }) => Promise<IpcResult<{ path: string; size: number; text?: string; image?: string; binary?: boolean; truncated?: boolean }>>
     search: (a: Paths & { pattern: string; path?: string; glob?: string; ignoreCase?: boolean; context?: number }) => Promise<IpcResult<{ path: string; files: number; matches: number; text: string; truncated: boolean }>>
   }
+  /** Look at and operate other apps (macOS, Rust app only). */
+  app?: (op: string, args?: Record<string, unknown>) => Promise<IpcResult<any>>
   quick: {
     submit: (p: QuickPayload) => void
     hide: () => void
