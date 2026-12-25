@@ -94,8 +94,6 @@ async function allowHost(ctx: Ctx, url: string) {
   if (topic) useStore.setState((s) => ({ chats: s.chats.map((c) => (c.id === root ? { ...c, topic: { ...c.topic, hosts: [...(c.topic?.hosts ?? []), host].slice(-50) } } : c)) }))
 }
 
-/** What a scheduled run may do in the browser: look, not act. */
-export const LOOK_ONLY = new Set(['browser_open', 'browser_navigate', 'browser_read', 'browser_scroll', 'browser_screenshot', 'browser_tabs'])
 
 interface Ctx { chatId: string; callId: string; signal: AbortSignal; update: (fn: (b: any) => void) => void }
 
@@ -259,7 +257,6 @@ const fmtEl = (e: any) => {
 export async function runBrowserTool(name: string, a: Record<string, any>, ctx: Ctx): Promise<{ output: string; images?: string[] }> {
   const meta = (m: Record<string, unknown>) => ctx.update((b) => { b.meta = { ...(b.meta ?? {}), ...m } })
   const dock = useDock.getState()
-  if (unattendedRuns.has(rootOf(ctx.chatId)) && !LOOK_ONLY.has(name)) throw new Error('A scheduled run can only look at pages: it cannot click, type or press keys. Say in your report what needs doing.')
 
   if (name === 'browser_tabs') {
     const list = dock.tabs.filter((t) => t.kind === 'browser')

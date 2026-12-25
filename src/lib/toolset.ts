@@ -1,6 +1,5 @@
-import { BROWSER_TOOLS, LOOK_ONLY } from './browser'
+import { BROWSER_TOOLS } from './browser'
 import { koko } from './desktop'
-import { rootOf } from './permissions'
 import { TODO_TOOL } from './todos'
 import { ARTIFACT_TOOLS } from './artifactTools'
 import { TASK_TOOLS, isTopicChat, unattendedRuns } from './tasks'
@@ -22,8 +21,8 @@ function topicTools(o: { settings: Settings; providers: Provider[]; mcpServers: 
   const sub = isSubChat(o.chatId), quiet = unattendedRuns.has(o.chatId ?? '') || sub
   const t: ToolDef[] = []
   if (o.settings.searchEnabled && o.settings.tavilyKey) t.push(WEB_SEARCH, READ_URL)
-  // the side panel's browser (desktop apps); a scheduled run only gets to look
-  if (koko()?.browser) t.push(...(unattendedRuns.has(rootOf(o.chatId ?? '')) ? BROWSER_TOOLS.filter((b) => LOOK_ONLY.has(b.name)) : BROWSER_TOOLS))
+  // the side panel's browser (desktop apps)
+  if (koko()?.browser) t.push(...BROWSER_TOOLS)
   t.push(TODO_TOOL, CREATE_ARTIFACT, ...ARTIFACT_TOOLS, CREATE_PRESENTATION, ...integrationTools(o.settings, o.chatId), ...pluginTools())
   if (o.settings.memory.enabled && o.settings.memory.auto) t.push(...MEMORY_TOOLS)
   if (o.settings.image.enabled && pickProvider(o.providers, o.settings.image.providerId, [imageProviderPref(o.settings.image.model)])) t.push(GENERATE_IMAGE)
