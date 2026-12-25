@@ -8,7 +8,7 @@ import { Markdown } from './Markdown'
 import { Minimize2, Undo2, ChevronDown } from 'lucide-react'
 import { Composer } from './Composer'
 import { takeGoto } from '../lib/search'
-import { FolderOpen } from 'lucide-react'
+import { CalendarClock, FolderOpen } from 'lucide-react'
 import { CodeWelcome } from './CodeUI'
 import { baseName } from '../lib/desktop'
 
@@ -17,6 +17,13 @@ const SUGGESTIONS = [
   { icon: <BarChart3 size={15} />, text: 'Make a chart of the planets by diameter' },
   { icon: <Code2 size={15} />, text: 'Build a playable snake game as an HTML artifact' },
   { icon: <Presentation size={15} />, text: 'Make a 10-slide presentation on how the internet works' },
+]
+
+const TASK_IDEAS = [
+  'Send me the weather every morning. Ask me where first',
+  'Every Friday, summarise the week in AI and developer tools',
+  'Build a dashboard of the major stock indexes, then update it each weekday',
+  'Research the best mechanical keyboards under $150 and report back',
 ]
 
 const CODE_SUGGESTIONS = [
@@ -75,6 +82,7 @@ export function ChatView() {
 
   if (appMode === 'code' && chat?.mode !== 'code') return <CodeWelcome />
   const isCode = chat?.mode === 'code'
+  const topic = chat?.topic
 
   return (
     <div className="relative flex h-full min-w-0 flex-1 flex-col">
@@ -85,7 +93,16 @@ export function ChatView() {
               <FolderOpen size={13} className="shrink-0 text-accent" /><span className="truncate">Project <span className="font-medium text-fg">{project.name}</span></span>
             </button>
           )}
-          {msgs.length === 0 ? (
+          {msgs.length === 0 && topic ? (
+            <div className="my-auto flex flex-col items-center py-10 text-center">
+              <div className="anim-fade-up mb-6 grid h-16 w-16 place-items-center rounded-3xl bg-accent text-accent-fg"><CalendarClock size={28} /></div>
+              <h1 className="anim-fade-up text-3xl font-semibold tracking-tight">{topic.home ? 'What should I take care of?' : chat!.title === 'New topic' ? 'A fresh topic' : chat!.title}</h1>
+              <p className="anim-fade-up mt-2 max-w-md text-sm text-muted">Ask for something once, or on a schedule. I plan it, do it, and report back.</p>
+              <div className="mt-8 flex max-w-xl flex-wrap justify-center gap-2.5">
+                {TASK_IDEAS.map((t, i) => <button key={t} onClick={() => providers.length ? send(t, []) : openSettings('providers')} style={{ animationDelay: `${100 + i * 60}ms` }} className="glass anim-fade-up rounded-full px-4 py-2.5 text-sm transition hover:-translate-y-0.5 active:scale-95">{t}</button>)}
+              </div>
+            </div>
+          ) : msgs.length === 0 ? (
             isCode ? (
               <div className="my-auto flex flex-col items-center py-10 text-center">
                 <div className="anim-fade-up mb-6 grid h-16 w-16 place-items-center rounded-3xl bg-accent text-accent-fg"><Code2 size={28} /></div>

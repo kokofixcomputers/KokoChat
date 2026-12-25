@@ -1,3 +1,6 @@
+import { TODO_TOOL } from './todos'
+import { ARTIFACT_TOOLS } from './artifactTools'
+import { TASK_TOOLS, isTopicChat, unattendedRuns } from './tasks'
 import type { McpServer, Provider, Settings } from '../types'
 import { buildMcp } from './mcp'
 import { imageProviderPref } from './imagegen'
@@ -11,7 +14,26 @@ import { pickProvider } from './speech'
 import { ASK_USER, CREATE_ARTIFACT, CREATE_PRESENTATION, GENERATE_IMAGE, GENERATE_VIDEO, READ_URL, SANDBOX_TOOLS, WEB_SEARCH, type ToolDef } from './tools'
 
 /** The tools that will be offered to the model right now. */
-export const toolList = (o: { settings: Settings; providers: Provider[]; mcpServers: McpServer[]; isolated?: boolean; unattended?: boolean; chatId?: string }): ToolDef[] => {
+/** What a topic on the Tasks page can use. A scheduled run gets nothing that would stop and wait for the user. */
+function topicTools(o: { settings: Settings; providers: Provider[]; mcpServers: McpServer[]; chatId?: string }): ToolDef[] {
+  const sub = isSubChat(o.chatId), quiet = unattendedRuns.has(o.chatId ?? '') || sub
+  const t: ToolDef[] = []
+  if (o.settings.searchEnabled && o.settings.tavilyKey) t.push(WEB_SEARCH, READ_URL)
+  t.push(TODO_TOOL, CREATE_ARTIFACT, ...ARTIFACT_TOOLS, CREATE_PRESENTATION, ...integrationTools(o.settings, o.chatId), ...pluginTools())
+  if (o.settings.memory.enabled && o.settings.memory.auto) t.push(...MEMORY_TOOLS)
+  if (o.settings.image.enabled && pickProvider(o.providers, o.settings.image.providerId, [imageProviderPref(o.settings.image.model)])) t.push(GENERATE_IMAGE)
+  if (!sub) t.push(...TASK_TOOLS, ...AGENT_TOOLS)
+  if (!quiet) {
+    t.push(ASK_USER)
+    if (o.settings.appControl && appControlAvailable()) t.push(...APP_TOOLS)
+  }
+  if (o.settings.sandbox.enabled && o.settings.sandbox.apiKey.trim()) t.push(...SANDBOX_TOOLS)
+  t.push(...buildMcp(o.mcpServers).defs)
+  return t
+}
+
+export const toolList = (o: { settings: Settings; providers: Provider[]; mcpServers: McpServer[]; isolated?: boolean; chatId?: string }): ToolDef[] => {
+  if (isTopicChat(o.chatId) && !o.isolated) return topicTools(o)
   const t: ToolDef[] = []
   if (o.settings.searchEnabled && o.settings.tavilyKey) t.push(WEB_SEARCH, READ_URL)
   // Code mode: the coding tools, plus web search, images and any MCP servers
@@ -28,8 +50,6 @@ export const toolList = (o: { settings: Settings; providers: Provider[]; mcpServ
   }
   // isolated runs (model comparison) only get read-only web tools: nothing interactive or side-effecting
   if (o.isolated) return t
-  // scheduled co-worker runs: research tools, integrations and MCP servers, but nothing that asks or has side effects
-  if (o.unattended) return [...t, ...integrationTools(o.settings, o.chatId), ...buildMcp(o.mcpServers).defs]
   t.push(...integrationTools(o.settings, o.chatId))
   t.push(...pluginTools())
   if (o.settings.memory.enabled && o.settings.memory.auto) t.push(...MEMORY_TOOLS)

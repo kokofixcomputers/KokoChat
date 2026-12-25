@@ -69,14 +69,15 @@ function MoveMenu({ at, onClose }: { at: { chatId: string; x: number; y: number 
 }
 
 export function Sidebar() {
-  const { chats, projects, activeId, newChat, openSettings, setSidebar, addProject, openProject, appMode, recentFolders, coworkOpen, setCoworkOpen, coworkers } = useStore()
+  const { chats, projects, activeId, newChat, openSettings, setSidebar, addProject, openProject, appMode, recentFolders, openTasks, tasks } = useStore()
   const code = appMode === 'code' && isDesktop()
   const [folderMenu, setFolderMenu] = useState<{ x: number; y: number } | null>(null)
   const [open, setOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('koko:projopen') ?? '{}') } catch { return {} } })
   const [move, setMove] = useState<{ chatId: string; x: number; y: number } | null>(null)
   const toggle = (id: string) => setOpen((o) => { const n = { ...o, [id]: !o[id] }; try { localStorage.setItem('koko:projopen', JSON.stringify(n)) } catch { /* ignore */ } return n })
   const projectIds = useMemo(() => new Set(projects.map((p) => p.id)), [projects])
-  const visible = useMemo(() => chats.filter((c) => !c.sub && (c.mode === 'code') === code).filter((c) => c.messages.length || c.id === activeId).sort((a, b) => b.updatedAt - a.updatedAt), [chats, activeId, code])
+  const unread = chats.some((c) => c.topic?.unread)
+  const visible = useMemo(() => chats.filter((c) => !c.sub && !c.topic && (c.mode === 'code') === code).filter((c) => c.messages.length || c.id === activeId).sort((a, b) => b.updatedAt - a.updatedAt), [chats, activeId, code])
   // Code sessions are grouped by the folder they work in
   const folders = useMemo(() => {
     const m = new Map<string, Chat[]>()
@@ -115,10 +116,10 @@ export function Sidebar() {
       <button onClick={() => window.dispatchEvent(new Event('koko:search'))} className="mb-2 flex h-9 w-full items-center gap-2.5 rounded-full bg-fg/5 px-3.5 text-left text-sm text-faint transition hover:bg-fg/8">
         <Search size={14} /><span className="flex-1">Search</span><kbd className="hidden rounded-md border border-line px-1.5 py-px text-[11px] lg:block">{isMac ? '⌘' : 'Ctrl '}K</kbd>
       </button>
-      {!code && isDesktop() && (
-        <button onClick={() => { setCoworkOpen(!coworkOpen); if (innerWidth < 900) setSidebar(false) }} className={cn('mb-2 flex h-9 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-sm transition', coworkOpen ? 'bg-fg/8 font-medium' : 'text-fg/80 hover:bg-fg/5')}>
-          <CalendarClock size={15} className="text-accent" /><span className="flex-1">Co-worker</span>
-          {!!coworkers.length && <span className="text-xs tabular-nums text-faint">{coworkers.length}</span>}
+      {!code && (
+        <button onClick={() => { openTasks(); if (innerWidth < 900) setSidebar(false) }} className="mb-2 flex h-9 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-sm text-fg/80 transition hover:bg-fg/5">
+          <CalendarClock size={15} className="text-accent" /><span className="flex-1">Tasks</span>
+          {unread ? <span className="h-2 w-2 rounded-full bg-accent" aria-label="New reports" /> : !!tasks.length && <span className="text-xs tabular-nums text-faint">{tasks.length}</span>}
         </button>
       )}
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">

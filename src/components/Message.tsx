@@ -1,3 +1,4 @@
+import { NoticeCard, ScheduleCard, ScheduledNote } from './TaskCards'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, CircleAlert, Volume2, Square, Loader2, Pencil, FileText, Trash2, Copy, Check, GitFork } from 'lucide-react'
 import { speak, stopSpeaking } from '../lib/speech'
@@ -111,6 +112,8 @@ export const MessageView = memo(function MessageView({ chatId, m, last, latestUs
   const copy = (text: string) => { navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1400) }
 
   /* ------------------------------ user ------------------------------ */
+  if (m.notice) return <NoticeCard m={m} />
+  if (m.role === 'user' && m.sched) return <ScheduledNote m={m} />
   if (m.role === 'user' && m.reports?.length) return <ReportsCard m={m} />
   if (m.role === 'user') {
     const imgs = (m.attachments ?? []).filter((a) => a.kind !== 'text')
@@ -227,7 +230,8 @@ export const MessageView = memo(function MessageView({ chatId, m, last, latestUs
       else if (b.name === 'ask_user') out.push(<AskCard key={b.id} block={b} />)
       else if (b.name === 'generate_image') out.push(<ImageGenCard key={b.id} block={b} messageId={m.id} artifact={m.artifacts?.find((a) => a.id === b.artifactId)} />)
       else if (b.name === 'generate_video') out.push(<VideoGenCard key={b.id} block={b} messageId={m.id} artifact={m.artifacts?.find((a) => a.id === b.artifactId)} />)
-      else if (b.name === 'create_artifact' || b.name === 'create_presentation') out.push(<ArtifactCard key={b.id} block={b} messageId={m.id} artifact={m.artifacts?.find((a) => a.id === b.artifactId)} />)
+      else if (b.name === 'schedule_task') out.push(<ScheduleCard key={b.id} block={b} />)
+      else if (b.name === 'create_artifact' || b.name === 'create_presentation' || (b.name === 'edit_artifact' && b.status !== 'error')) out.push(<ArtifactCard key={b.id} block={b} messageId={m.id} artifact={m.artifacts?.find((a) => a.id === b.artifactId)} />)
       else out.push(<GenericToolPill key={b.id} block={b} />)
     } else if (editing) {
       if (i === firstText) out.push(

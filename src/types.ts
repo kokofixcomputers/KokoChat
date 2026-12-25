@@ -155,6 +155,10 @@ export interface Message {
   edited?: boolean
   /** text the user quoted from earlier messages */
   quotes?: string[]
+  /** sent by a scheduled task */
+  sched?: { id: string; title: string }
+  /** in Home: a scheduled run in another topic finished */
+  notice?: { topicId: string; title: string; text: string; ok: boolean }
   /** this "user" message is really the reports of finished sub-agents */
   reports?: { id: string; name: string }[]
   /** the message was written with a slash command: shown as a command chip plus what the user typed */
@@ -165,7 +169,29 @@ export interface ChatSummary { text: string; upToMessageId: string; createdAt: n
 
 export interface ChatSandbox { vmId: string; slug: string; createdAt: number; home?: string; info?: string; urls?: { port: number; url: string }[] }
 
+export type TaskSchedule =
+  | { kind: 'daily'; time: string; days: number[] } // "HH:MM", days 0=Sun…6=Sat
+  | { kind: 'interval'; hours: number }
+  | { kind: 'once'; at: number }
+
+/** Work that repeats (or happens later) in a topic. */
+export interface ScheduledTask {
+  id: string
+  topicId: string
+  title: string
+  instruction: string
+  schedule: TaskSchedule
+  enabled: boolean
+  createdAt: number
+  lastRunAt?: number
+  lastStatus?: 'running' | 'done' | 'error'
+  /** the device that runs it */
+  device: string
+}
+
 export interface Chat {
+  /** a topic on the Tasks page (not listed with ordinary chats); `home` is the general one */
+  topic?: { home?: boolean; unread?: boolean }
   id: string
   title: string
   createdAt: number

@@ -27,11 +27,11 @@ import { TitleBar } from './components/TitleBar'
 import { Dock } from './components/Dock'
 import { useDock } from './lib/dock'
 import { koko } from './lib/desktop'
-import { Coworker } from './components/Coworker'
+import { Tasks } from './components/Tasks'
 import { PluginModalHost } from './components/PluginSlot'
 import { startPlugins } from './lib/plugins'
 import { resumeOneMinSignIn } from './lib/oneminAuth'
-import { startScheduler } from './lib/coworker'
+import { startScheduler } from './lib/tasks'
 
 function useTheme() {
   const theme = useStore((s) => s.settings.theme)
@@ -68,7 +68,7 @@ export default function App() {
   const hydrated = useHydrated()
   useTheme()
   useAppearance()
-  const coworkOpen = useStore((s) => s.coworkOpen)
+  const tasksOpen = useStore((s) => s.tasksOpen)
   const { sidebarOpen, setSidebar, panel, chats, activeId, newChat, setPanel, importChats } = useStore()
   const [palette, setPalette] = useState(false)
   const importRef = useRef<HTMLInputElement>(null)
@@ -130,7 +130,7 @@ export default function App() {
       await useStore.getState().send(p.text || 'What is on this screenshot? Describe it and point out anything notable.', att)
     })
   }, [hydrated])
-  useEffect(() => { if (hydrated) { startAutoSync(); startPlugins(); void resumeOneMinSignIn(); if (isDesktop()) { startScheduler(); startRemoteHost() } } }, [hydrated])
+  useEffect(() => { if (hydrated) { startAutoSync(); startPlugins(); void resumeOneMinSignIn(); startScheduler(); if (isDesktop()) startRemoteHost() } }, [hydrated])
   // only once saved data has loaded: changing anything earlier saves the empty starting state over it
   useEffect(() => { if (hydrated && innerWidth < 900) setSidebar(false) }, [hydrated]) // eslint-disable-line
 
@@ -147,7 +147,7 @@ export default function App() {
       <div className="relative z-10 flex h-full flex-col">
       {mac && <TitleBar />}
       <div className={'flex min-h-0 flex-1 gap-3 p-3' + (mac ? ' pt-0' : '')}>
-        {sidebarOpen && (
+        {!tasksOpen && sidebarOpen && (
           <>
             <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] lg:hidden" onClick={() => setSidebar(false)} />
             <div style={{ ['--sw' as any]: sw + 'px' }} className="fixed inset-y-3 left-3 z-50 w-72 lg:relative lg:inset-auto lg:z-20 lg:w-[var(--sw)] lg:max-w-[40vw] lg:shrink-0">
@@ -156,7 +156,7 @@ export default function App() {
             </div>
           </>
         )}
-        <main className="relative min-w-0 flex-1">{coworkOpen && isDesktop() ? <Coworker /> : <><TopBar /><ChatView /></>}</main>
+        {tasksOpen ? <Tasks /> : <main className="relative min-w-0 flex-1"><TopBar /><ChatView /></main>}
         {panel && (artifact || panel.kind === 'sources') && (
           <div style={{ ['--pw' as any]: pw + 'px' }} className="group/rs fixed inset-3 z-40 lg:relative lg:inset-auto lg:z-20 lg:w-[var(--pw)] lg:shrink-0">
             <div onPointerDown={startResize} onDoubleClick={() => { setPw(640); localStorage.removeItem('koko:panelw') }} className="absolute -left-2.5 inset-y-6 z-10 hidden resize-grip w-2 cursor-col-resize text-fg transition hover:text-accent lg:block" />

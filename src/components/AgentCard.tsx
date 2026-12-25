@@ -66,7 +66,7 @@ export function AgentCard({ block }: { block: Tool }) {
         </span>
         {status && <span className={cn('hidden shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium sm:inline', STATUS[status].cls)}>{STATUS[status].label}</span>}
         {id && child && <button title="Stop this sub-agent" onClick={() => stop(id)} className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted transition hover:bg-danger/10 hover:text-danger', !running && 'hidden')}><Square size={12} fill="currentColor" /></button>}
-        {id && child && <button title="Open its transcript in the side panel" onClick={() => openAgentTab(id, name)} className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-fg/6 px-2.5 text-xs font-medium transition hover:bg-fg/10"><PanelRight size={13} />Open</button>}
+        {id && child?.mode === 'code' && <button title="Open its transcript in the side panel" onClick={() => openAgentTab(id, name)} className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-fg/6 px-2.5 text-xs font-medium transition hover:bg-fg/10"><PanelRight size={13} />Open</button>}
       </div>
       {running && !pending && <div className="imggen-sweep relative h-0.5 overflow-hidden bg-fg/6" />}
       {pending && <ApprovalBar b={pending} meta={(pending.meta ?? {}) as any} who={name} />}

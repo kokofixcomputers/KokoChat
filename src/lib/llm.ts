@@ -1,3 +1,5 @@
+import { isTaskTool, isTopicChat } from './tasks'
+import { isArtifactTool } from './artifactTools'
 import { appControlAvailable } from './appControl'
 import { applyAdvanced } from './advanced'
 import { useStore } from '../store'
@@ -34,8 +36,6 @@ export interface RunOpts {
   isolated?: boolean
   /** the user queued a message while this reply was running: end the reply after the current tool call so it can be answered */
   yieldNow?: () => boolean
-  /** scheduled co-worker run: web and integration tools only, nothing interactive */
-  unattended?: boolean
   chatSystem?: string
   effort: Effort
   signal: AbortSignal
@@ -75,6 +75,7 @@ const advance = (o: RunOpts, body: any, format: 'responses' | 'chat' | 'anthropi
 const RUN_INTENT = /\b(sandbox|vm|virtual machine|shell|bash|terminal|execute|executing|echo|deploy|install (?:the )?(?:package|npm|pip|dependenc)|run (?:a |an |the |this |my |some )?(?:command|script|code|program|test|server))\b/i
 
 function initialToolChoice(o: RunOpts, tools: ToolDef[], format: 'responses' | 'chat' | 'anthropic') {
+  if (isTopicChat(o.chatId)) return undefined // a task starts with its plan, so nothing is forced first
   const last = [...o.history].reverse().find((m) => m.role === 'user')?.text ?? ''
   if (tools.some((t) => t.name === 'sandbox_exec') && RUN_INTENT.test(last)) return 'required' as const
   // the user pointed at a repo / service we can read: look at the real thing instead of guessing
@@ -101,7 +102,7 @@ function assistantTurns(m: Message): Turn[] {
   const turns: Turn[] = []
   for (const b of m.blocks ?? []) {
     if (b.type === 'text' && b.text.trim()) turns.push({ kind: 'text', text: b.text })
-    else if (b.type === 'tool' && b.name !== 'create_artifact' && b.name !== 'create_presentation' && b.name !== 'generate_image' && b.name !== 'generate_video' && b.status !== 'running')
+    else if (b.type === 'tool' && b.name !== 'create_artifact' && b.name !== 'edit_artifact' && b.name !== 'create_presentation' && b.name !== 'generate_image' && b.name !== 'generate_video' && b.status !== 'running')
       turns.push({ kind: 'tool', callId: b.callId, name: b.name, args: b.status === 'error' ? (b.args || '{}') : slimArgs(b.name, b.args || '{}'), output: clip(b.result ?? '', 6000) })
   }
   const arts = (m.artifacts ?? [])
@@ -139,7 +140,7 @@ interface Pending { callId: string; name: string; args: string; block: Extract<B
 
 /** Makes it unambiguous to the model that a tool result is its own retrieval, and what to answer next. */
 function frame(o: RunOpts, name: string, output: string) {
-  if (name === 'create_artifact' || name === 'create_presentation' || name === 'generate_image' || name === 'generate_video' || isCodeTool(name) || isAgentTool(name) || isMemoryTool(name) || name === 'ask_user' || name.startsWith('sandbox_') || integrationOfTool(name)) return output
+  if (name === 'create_artifact' || name === 'create_presentation' || name === 'generate_image' || name === 'generate_video' || isCodeTool(name) || isAgentTool(name) || isMemoryTool(name) || name === 'ask_user' || isTaskTool(name) || isArtifactTool(name) || name.startsWith('sandbox_') || integrationOfTool(name)) return output
   const last = [...o.history].reverse().find((m) => m.role === 'user')
   const ask = last?.text ? `\n\n---\nThe above is the output of the \`${name}\` tool that YOU called. It was not written by the user. Now answer the user's latest message: "${last.text.slice(0, 600)}"` : ''
   return `${output}${ask}`
@@ -228,7 +229,7 @@ const hasSandbox = (tools: ToolDef[]) => tools.some((t) => t.name === 'sandbox_e
 const withSummary = (note: string, sys: string) => (note ? `${sys}\n\n${note}` : sys)
 
 const MAX_STEPS = 8
-const stepsFor = (o: RunOpts) => (isCodeChat(o.chatId) ? 100 : o.settings.appControl && !o.isolated && !o.unattended && appControlAvailable() ? 60 : o.settings.deepResearch ? 40 : MAX_STEPS)
+const stepsFor = (o: RunOpts) => (isCodeChat(o.chatId) ? 100 : isTopicChat(o.chatId) ? 60 : o.settings.appControl && !o.isolated && appControlAvailable() ? 60 : o.settings.deepResearch ? 40 : MAX_STEPS)
 
 /* ---------------------------- Responses API ---------------------------- */
 async function runResponses(o: RunOpts) {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval'
-import type { Todo, ProjectAction, Memory, PluginRecord, Attachment, Chat, ChatSandbox, MessageVersion, Effort, McpServer, Message, Project, Provider, Settings, KbFile } from './types'
+import type { ScheduledTask, Todo, ProjectAction, Memory, PluginRecord, Attachment, Chat, ChatSandbox, MessageVersion, Effort, McpServer, Message, Project, Provider, Settings, KbFile } from './types'
 import type { UsageRow } from './lib/usage'
 import type { Overrides } from './lib/pricing'
 import { DEFAULT_PROMPTS } from './lib/prompts'
@@ -27,7 +27,7 @@ import { runAssistant, generateTitle, generateFollowUps } from './lib/llm'
 import { canCompact, contextWindowFor, estimateContext, runCompaction } from './lib/context'
 import { resolveForModel } from './lib/lanes'
 import { setMcpPersist } from './lib/mcpAuth'
-import type { CoJob } from './lib/coworker'
+import { deviceId, topicPrompt, unattendedRuns } from './lib/tasks'
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let pending: string | undefined
@@ -118,7 +118,15 @@ interface State {
   settingsOpen: boolean
   settingsTab: 'providers' | 'code' | 'tools' | 'integrations' | 'mcp' | 'voice' | 'sync' | 'published' | 'admin' | 'usage' | 'prompts' | 'plugins' | 'memory' | 'general'
   appMode: 'chat' | 'code'
-  coworkers: CoJob[]
+  tasks: ScheduledTask[]
+  tasksOpen: boolean
+  openTasks: (topicId?: string) => void
+  closeTasks: () => void
+  newTopic: (name?: string) => string
+  markTopic: (id: string, unread: boolean) => void
+  addTask: (t: Pick<ScheduledTask, 'topicId' | 'title' | 'instruction' | 'schedule'>) => string
+  patchTask: (id: string, patch: Partial<ScheduledTask>) => void
+  deleteTask: (id: string) => void
   plugins: PluginRecord[]
   memories: Memory[]
   actions: ProjectAction[]
@@ -138,12 +146,6 @@ interface State {
   installPlugin: (r: PluginRecord) => void
   patchPlugin: (id: string, f: (r: PluginRecord) => PluginRecord) => void
   removePlugin: (id: string) => void
-  coRunning: Record<string, AbortController>
-  coworkOpen: boolean
-  setCoworkOpen: (b: boolean) => void
-  addCoworker: (j: Omit<CoJob, 'id' | 'createdAt' | 'runs'>) => string
-  patchCoworker: (id: string, f: (j: CoJob) => CoJob) => void
-  deleteCoworker: (id: string) => void
   setAppMode: (m: 'chat' | 'code') => void
   recentFolders: string[]
   codeRules: { id: string; cwd: string; kind: 'command'; pattern: string }[]
@@ -197,7 +199,7 @@ interface State {
   openSettings: (tab?: State['settingsTab']) => void
   closeSettings: () => void
   setSidebar: (b: boolean) => void
-  send: (text: string, attachments: Attachment[], quotes?: string[], cmd?: Message['cmd'], chatId?: string, now?: boolean) => Promise<void>
+  send: (text: string, attachments: Attachment[], quotes?: string[], cmd?: Message['cmd'], chatId?: string, now?: boolean, extra?: Partial<Message>) => Promise<void>
   compactChat: (chatId: string, focus?: string, history?: Message[]) => Promise<boolean>
   clearSummary: (chatId: string) => void
   setSandbox: (chatId: string, sb: ChatSandbox | undefined) => void
@@ -242,6 +244,7 @@ function chatContext(chat: Chat | undefined, code?: Awaited<ReturnType<typeof co
   return [
     chat.mode === 'code' ? codeSystemPrompt(chat.cwd ?? '', code) : '',
     chat.mode === 'code' ? (chat.sub ? SUB_AGENT_PROMPT(chat.sub.name) : MAIN_AGENT_PROMPT) : '',
+    chat.topic || (chat.sub && chat.mode !== 'code') ? topicPrompt(chat) : '',
     chat.mode === 'code' && (st.codePerm[chat.sub?.parentId ?? chat.id] ?? st.settings.codeDefaultPermission ?? 'auto') === 'auto' ? AUTO_MODE_PROMPT : '',
     memoryBlock(chat),
     project?.instructions.trim() ? `Project "${project.name}" instructions:\n${project.instructions.trim()}` : '',
@@ -258,7 +261,32 @@ async function codeContext(chat: Chat | undefined) {
   return r && r.ok ? r.data : undefined
 }
 
+/** A topic runs for a long time: leave out Home's notices, and keep only the newest copy of each artifact's content. */
+function trimTopicHistory(chat: Chat, history: Message[]): Message[] {
+  if (!chat.topic) return history
+  const newest = new Map<string, string>()
+  for (const m of history) for (const a of m.artifacts ?? []) newest.set(a.id, m.id)
+  return history.filter((m) => !m.notice).map((m) => (m.artifacts?.some((a) => newest.get(a.id) !== m.id) ? { ...m, artifacts: m.artifacts.filter((a) => newest.get(a.id) === m.id) } : m))
+}
+
 const blankChat = (): Chat => ({ id: uid(), title: 'New chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [] })
+
+function fromCoworkers(jobs: any[], chats: Chat[]) {
+  const tasks: ScheduledTask[] = [], topics: Chat[] = []
+  for (const j of jobs) {
+    const messages: Message[] = []
+    for (const r of [...(j.runs ?? [])].reverse()) {
+      if (!r.text?.trim()) continue
+      messages.push({ id: uid(), role: 'user', createdAt: r.startedAt, text: j.prompt, sched: { id: j.id, title: j.name } })
+      messages.push({ id: uid(), role: 'assistant', createdAt: r.endedAt ?? r.startedAt, status: 'done', model: r.model, sources: r.sources ?? [], blocks: [{ type: 'text', id: uid(), text: r.text }] })
+    }
+    const topic: Chat = { id: uid(), title: j.name, titled: true, topic: {}, createdAt: j.createdAt, updatedAt: messages.at(-1)?.createdAt ?? j.createdAt, providerId: j.providerId, model: j.model, messages }
+    topics.push(topic)
+    const s = j.schedule
+    if (s && s.kind !== 'manual') tasks.push({ id: j.id, topicId: topic.id, title: j.name, instruction: j.prompt, schedule: s, enabled: !!j.enabled, createdAt: j.createdAt, lastRunAt: j.runs?.[0]?.startedAt, device: deviceId() })
+  }
+  return { chats: [...topics, ...chats], tasks }
+}
 
 export const useStore = create<State>()(
   persist(
@@ -299,7 +327,7 @@ export const useStore = create<State>()(
         const base = opts?.versionOf
         const isLane = opts?.lane !== undefined
         const research = !isLane && chat.mode !== 'code' && s.settings.deepResearch && !!s.settings.tavilyKey && s.settings.searchEnabled
-        const modelHistory = resolveForModel(history, opts?.lane) // what the model sees (one lane's thread, or the picked replies)
+        const modelHistory = trimTopicHistory(chat, resolveForModel(history, opts?.lane)) // what the model sees (one lane's thread, or the picked replies)
         // regenerating keeps the old reply as another version of the same message
         const draft: Message = { id: base?.id ?? uid(), role: 'assistant', createdAt: Date.now(), blocks: [], artifacts: [], sources: [], status: 'streaming', model, ...(opts?.cmp ? { cmp: opts.cmp } : {}), ...(research ? { mode: 'research' as const } : {}), ...(base ? { alts: [...(base.alts ?? []), takeVersion(base)] } : {}) }
         const ctrl = opts?.ctrl ?? new AbortController()
@@ -364,7 +392,7 @@ export const useStore = create<State>()(
         if (draft.status === 'done' && !isLane) {
           if (!drainQueue(chatId)) {
             const me = get().chats.find((c) => c.id === chatId)
-            if (me?.mode === 'code' && !me.sub) void deliverPending(chatId)
+            if ((me?.mode === 'code' || me?.topic) && !me.sub) void deliverPending(chatId)
             // tell the user, unless this is a sub-agent or its helpers are still working (the main reply will say when everything is done)
             if (me && !me.sub && !childrenOf(chatId).some((c) => !c.sub!.delivered)) void import('./lib/notify').then((m) => m.notifyFinished(chatId, { text: (draft.blocks ?? []).filter((b) => b.type === 'text').map((b: any) => b.text).join('\n'), ms: draft.durationMs }))
           }
@@ -412,7 +440,7 @@ export const useStore = create<State>()(
         setSpeaking: (speaking) => set({ speaking }),
 
         appMode: 'chat',
-        coworkers: [],
+        tasks: [],
         plugins: [],
         memories: [],
         actions: [],
@@ -436,17 +464,35 @@ export const useStore = create<State>()(
         installPlugin: (r) => set((s) => ({ plugins: s.plugins.some((p) => p.id === r.id) ? s.plugins.map((p) => (p.id === r.id ? r : p)) : [...s.plugins, r] })),
         patchPlugin: (id, f) => set((s) => ({ plugins: s.plugins.map((p) => (p.id === id ? f(p) : p)) })),
         removePlugin: (id) => set((s) => ({ plugins: s.plugins.filter((p) => p.id !== id) })),
-        coRunning: {},
-        coworkOpen: false,
-        setCoworkOpen: (coworkOpen) => set({ coworkOpen, panel: null }),
-        addCoworker: (j) => { const id = uid(); set((s) => ({ coworkers: [...s.coworkers, { ...j, id, createdAt: Date.now(), runs: [] }] })); return id },
-        patchCoworker: (id, f) => set((s) => ({ coworkers: s.coworkers.map((j) => (j.id === id ? f(j) : j)) })),
-        deleteCoworker: (id) => { get().coRunning[id]?.abort(); set((s) => ({ coworkers: s.coworkers.filter((j) => j.id !== id) })) },
+        tasksOpen: false,
+        openTasks: (topicId) => {
+          let home = get().chats.find((c) => c.topic?.home)
+          if (!home) { home = { ...blankChat(), title: 'Home', titled: true, topic: { home: true } }; const h = home; set((s) => ({ chats: [h, ...s.chats] })) }
+          const cur = get().chats.find((c) => c.id === get().activeId)
+          const id = topicId ?? (cur?.topic ? cur.id : home.id)
+          set({ tasksOpen: true, activeId: id, appMode: 'chat', panel: null, quotes: [] })
+          get().markTopic(id, false)
+        },
+        closeTasks: () => {
+          const last = get().chats.filter((c) => !c.topic && !c.sub && c.mode !== 'code').sort((a, b) => b.updatedAt - a.updatedAt)[0]
+          set({ tasksOpen: false, activeId: last?.id ?? null, panel: null, quotes: [] })
+          if (!last) get().newChat()
+        },
+        newTopic: (name) => {
+          const c: Chat = { ...blankChat(), title: name?.trim() || 'New topic', titled: !!name?.trim(), topic: {} }
+          set((s) => ({ chats: [c, ...s.chats] }))
+          get().openTasks(c.id)
+          return c.id
+        },
+        markTopic: (id, unread) => { if (get().chats.some((c) => c.id === id && c.topic && !!c.topic.unread !== unread)) set((s) => ({ chats: s.chats.map((c) => (c.id === id ? { ...c, topic: { ...c.topic, unread } } : c)) })) },
+        addTask: (t) => { const id = uid(); set((s) => ({ tasks: [...s.tasks, { ...t, id, enabled: true, createdAt: Date.now(), device: deviceId() }] })); return id },
+        patchTask: (id, patch) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+        deleteTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
         setAppMode: (m) => {
           const cur = get().chats.find((c) => c.id === get().activeId)
-          if ((cur?.mode === 'code') === (m === 'code')) { set({ appMode: m, panel: null }); return }
-          const target = get().chats.filter((c) => !c.sub && (c.mode === 'code') === (m === 'code') && c.messages.length).sort((a, b) => b.updatedAt - a.updatedAt)[0]
-          set({ appMode: m, panel: null, quotes: [], activeId: target?.id ?? null })
+          if (!cur?.topic && (cur?.mode === 'code') === (m === 'code')) { set({ appMode: m, panel: null, tasksOpen: false }); return }
+          const target = get().chats.filter((c) => !c.sub && !c.topic && (c.mode === 'code') === (m === 'code') && c.messages.length).sort((a, b) => b.updatedAt - a.updatedAt)[0]
+          set({ appMode: m, tasksOpen: false, panel: null, quotes: [], activeId: target?.id ?? null })
           if (!target && m === 'chat') get().newChat()
         },
         recentFolders: [],
@@ -480,13 +526,13 @@ export const useStore = create<State>()(
         moveChat: (chatId, projectId) => patchChat(chatId, (c) => ({ ...c, projectId })),
 
         newChat: (projectId) => {
-          const existing = get().chats.find((c) => c.mode !== 'code' && c.messages.length === 0 && c.projectId === projectId)
-          if (existing) { set({ activeId: existing.id, appMode: 'chat', panel: null, coworkOpen: false }); return existing.id }
+          const existing = get().chats.find((c) => c.mode !== 'code' && !c.topic && c.messages.length === 0 && c.projectId === projectId)
+          if (existing) { set({ activeId: existing.id, appMode: 'chat', panel: null, tasksOpen: false }); return existing.id }
           const c = { ...blankChat(), ...(projectId ? { projectId } : {}) }
-          set((s) => ({ chats: [c, ...s.chats], activeId: c.id, appMode: 'chat', panel: null, coworkOpen: false }))
+          set((s) => ({ chats: [c, ...s.chats], activeId: c.id, appMode: 'chat', panel: null, tasksOpen: false }))
           return c.id
         },
-        openChat: (id) => { emitPluginEvent('chat:opened', { chatId: id }); set((s) => ({ coworkOpen: false, activeId: id, panel: null, quotes: [], appMode: s.chats.find((c) => c.id === id)?.mode === 'code' ? 'code' : 'chat' })) },
+        openChat: (id) => { if (get().chats.find((c) => c.id === id)?.topic) { get().openTasks(id); return } emitPluginEvent('chat:opened', { chatId: id }); set((s) => ({ tasksOpen: false, activeId: id, panel: null, quotes: [], appMode: s.chats.find((c) => c.id === id)?.mode === 'code' ? 'code' : 'chat' })) },
         deleteChat: (id) => {
           get().stop(id)
           get().streaming[id]?.abort()
@@ -497,7 +543,7 @@ export const useStore = create<State>()(
           set((s) => {
             const chats = s.chats.filter((c) => c.id !== id)
             const gone = s.chats.find((c) => c.id === id)
-            const next = chats.find((c) => !c.sub && (c.mode === 'code') === (gone?.mode === 'code'))
+            const next = gone?.topic ? chats.find((c) => c.topic?.home) : chats.find((c) => !c.sub && !c.topic && (c.mode === 'code') === (gone?.mode === 'code'))
             return { chats, activeId: s.activeId === id ? next?.id ?? null : s.activeId, panel: s.activeId === id ? null : s.panel }
           })
         },
@@ -522,7 +568,7 @@ export const useStore = create<State>()(
         closeSettings: () => set({ settingsOpen: false }),
         setSidebar: (sidebarOpen) => set({ sidebarOpen }),
 
-        send: async (text, attachments, quotes, cmd, chatId, now) => {
+        send: async (text, attachments, quotes, cmd, chatId, now, extra) => {
           if (hasBeforeSend()) { const t = await runBeforeSend(text); if (t === null) return; text = t }
           let id = chatId ?? get().activeId
           if (!id || !get().chats.find((c) => c.id === id)) id = get().newChat()
@@ -532,14 +578,14 @@ export const useStore = create<State>()(
             return
           }
           const chat = get().chats.find((c) => c.id === id)!
-          const user: Message = { id: uid(), role: 'user', createdAt: Date.now(), text, attachments, ...(quotes?.length ? { quotes } : {}), ...(cmd ? { cmd } : {}) }
+          const user: Message = { id: uid(), role: 'user', createdAt: Date.now(), text, attachments, ...(quotes?.length ? { quotes } : {}), ...(cmd ? { cmd } : {}), ...extra }
           const history = [...chat.messages, user]
           emitPluginEvent('message:sent', { chatId: id, text })
           if (chat.title === 'New chat') patchChat(id, (c) => ({ ...c, title: text.slice(0, 40) || 'Image chat' }))
           const sel = get().selected
           if (sel && !chat.providerId) patchChat(id, (c) => ({ ...c, providerId: sel.providerId, model: sel.model }))
           const cmp = get().settings.compare
-          const picks = cmp.enabled && chat.mode !== 'code' ? cmp.models.filter((p) => get().providers.some((x) => x.id === p.providerId && x.models.some((m) => m.id === p.model))).slice(0, 4) : []
+          const picks = cmp.enabled && chat.mode !== 'code' && !chat.topic ? cmp.models.filter((p) => get().providers.some((x) => x.id === p.providerId && x.models.some((m) => m.id === p.model))).slice(0, 4) : []
           if (picks.length >= 2) {
             // compare mode: one reply per selected model, all streaming at once
             patchChat(id, (c) => ({ ...c, messages: history }))
@@ -709,7 +755,7 @@ export const useStore = create<State>()(
           const parent = s0.chats.find((c) => c.id === parentId)!
           const id = uid()
           const user: Message = { id: uid(), role: 'user', createdAt: Date.now(), text: task }
-          const chat: Chat = { ...blankChat(), id, title: name || 'Sub-agent', titled: true, mode: 'code', cwd: parent.cwd, providerId: parent.providerId ?? s0.selected?.providerId, model: parent.model ?? s0.selected?.model, sub: { parentId, name: name || 'Sub-agent', task, delivered: false }, messages: [user] }
+          const chat: Chat = { ...blankChat(), id, title: name || 'Sub-agent', titled: true, ...(parent.mode === 'code' ? { mode: 'code' as const, cwd: parent.cwd } : {}), providerId: parent.providerId ?? s0.selected?.providerId, model: parent.model ?? s0.selected?.model, sub: { parentId, name: name || 'Sub-agent', task, delivered: false }, messages: [user] }
           set((st) => ({ chats: [chat, ...st.chats] }))
           trackRun(id, generate(id, [user]))
           return id
@@ -726,17 +772,20 @@ export const useStore = create<State>()(
     },
     {
       name: 'kokochat-v1',
-      version: 5,
+      version: 6,
       migrate: (state: any, v: number) => {
         let st = state
         if (v < 2 && st?.settings) st = { ...st, settings: { ...st.settings, searchMode: 'first' } }
         // built-in prompts that were never edited move to the new {field} spelling
         if (v < 4 && Array.isArray(st?.settings?.prompts)) st = { ...st, settings: { ...st.settings, prompts: st.settings.prompts.map((p: any) => { const d = DEFAULT_PROMPTS.find((x) => x.id === p.id); if (!d) return p; const olds = [...(OLD_DEFAULTS[p.id] ?? []), d.text.replace(/\{text\}/g, '{{input}}')]; return olds.includes(p.text) ? { ...p, name: d.name, text: d.text } : p }) } }
         if (v < 5 && Array.isArray(st?.settings?.prompts)) st = { ...st, settings: { ...st.settings, prompts: st.settings.prompts.map((p: any) => { const d = DEFAULT_PROMPTS.find((x) => x.id === p.id); const old = d && [...(OLD_DEFAULTS[p.id] ?? []), d.text.replace(/\{text\}/g, '{{input}}')]; const legacy = d && ['{language: English}', '{tone: polite}', '{count: 10}'].some((t) => p.text.includes(t)) && p.text === d.text.replace('{language}', '{language: English}').replace('{tone}', '{tone: polite}').replace('{count}', '{count: 10}'); return d && !p.fields && (p.text === d.text || legacy || old?.includes(p.text)) ? { ...p, name: d.name, text: d.text, fields: d.fields } : p }) } }
+        // the old co-worker jobs become topics with scheduled tasks, keeping their reports
+        if (v < 6 && Array.isArray(st?.coworkers) && st.coworkers.length) st = { ...st, ...fromCoworkers(st.coworkers, st.chats ?? []) }
+        if (st) delete st.coworkers
         return st
       },
       storage: createJSONStorage(() => idbStorage),
-      partialize: (s) => ({ actions: s.actions, memories: s.memories, plugins: s.plugins, coworkers: s.coworkers, appMode: s.appMode, recentFolders: s.recentFolders, codeRules: s.codeRules, projects: s.projects, kbFiles: s.kbFiles, usage: s.usage, priceOverrides: s.priceOverrides, chats: s.chats, activeId: s.activeId, providers: s.providers, selected: s.selected, settings: s.settings, mcpServers: s.mcpServers, sync: s.sync, sidebarOpen: s.sidebarOpen }),
+      partialize: (s) => ({ actions: s.actions, memories: s.memories, plugins: s.plugins, tasks: s.tasks, tasksOpen: s.tasksOpen, appMode: s.appMode, recentFolders: s.recentFolders, codeRules: s.codeRules, projects: s.projects, kbFiles: s.kbFiles, usage: s.usage, priceOverrides: s.priceOverrides, chats: s.chats, activeId: s.activeId, providers: s.providers, selected: s.selected, settings: s.settings, mcpServers: s.mcpServers, sync: s.sync, sidebarOpen: s.sidebarOpen }),
       merge: (p: any, cur) => {
         const ps = p?.settings ?? {}
         const m = { ...cur, ...p, sync: { ...DEFAULT_SYNC, ...(p?.sync ?? {}) }, settings: { ...DEFAULT_SETTINGS, ...ps, memory: { ...DEFAULT_SETTINGS.memory, ...ps.memory }, notifications: { ...DEFAULT_SETTINGS.notifications, ...ps.notifications }, appearance: { ...DEFAULT_SETTINGS.appearance, ...ps.appearance }, rag: { ...DEFAULT_SETTINGS.rag, ...ps.rag }, prompts: Array.isArray(ps.prompts) ? ps.prompts : DEFAULT_PROMPTS, integrations: mergeIntegrations(ps.integrations), compare: { ...DEFAULT_SETTINGS.compare, ...ps.compare }, sandbox: { ...DEFAULT_SETTINGS.sandbox, ...ps.sandbox }, image: { ...DEFAULT_SETTINGS.image, ...ps.image }, video: { ...DEFAULT_SETTINGS.video, ...ps.video }, stt: { ...DEFAULT_SETTINGS.stt, ...ps.stt }, tts: { ...DEFAULT_SETTINGS.tts, ...ps.tts } } }

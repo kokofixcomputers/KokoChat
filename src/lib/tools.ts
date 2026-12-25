@@ -1,3 +1,5 @@
+import { isTaskTool, runTaskTool } from './tasks'
+import { findArtifact, isArtifactTool, runArtifactTool } from './artifactTools'
 import { chartProblem } from './chartSpec'
 import type { Artifact, ArtifactKind, Message, Provider, Settings, Source } from '../types'
 import { domainOf, uid } from './utils'
@@ -279,6 +281,8 @@ export async function runTool(
   let args: any = {}
   try { args = rawArgs ? JSON.parse(rawArgs) : {} } catch { return { output: 'Error: invalid JSON arguments' } }
 
+  if (isTaskTool(name)) return runTaskTool(name, args, ctx.chatId)
+  if (isArtifactTool(name)) return runArtifactTool(name, args, { chatId: ctx.chatId, message: ctx.message })
   if (isMemoryTool(name)) return runMemoryTool(name, args, { chatId: ctx.chatId, update: ctx.update })
   if (isPluginTool(name)) return runPluginTool(name, args, { signal: ctx.signal, chatId: ctx.chatId })
   if (isAgentTool(name)) return runAgentTool(name, args, { chatId: ctx.chatId, callId: ctx.callId, signal: ctx.signal, update: ctx.update })
@@ -487,7 +491,7 @@ export async function runTool(
 
   if (name === 'create_artifact') {
     const kind = (['html', 'chart', 'diagram', 'svg', 'markdown', 'code'].includes(args.kind) ? args.kind : 'markdown') as ArtifactKind
-    const existing = ctx.message.artifacts?.find((a) => a.id === args.id)
+    const existing = args.id ? findArtifact(ctx.chatId, String(args.id), ctx.message) : undefined
     const artifact: Artifact = {
       id: existing?.id ?? args.id ?? uid(),
       title: String(args.title ?? 'Untitled'),

@@ -35,7 +35,7 @@ function showsResult(b: Tool) {
  */
 export function shareTool(b: Tool, o: { sources: boolean }, hasArtifact: boolean): Omit<Tool, 'id' | 'callId' | 'type'> | null {
   if (b.name.startsWith('memory_') || b.name === 'generate_video') return null
-  const makes = ['create_artifact', 'create_presentation', 'generate_image'].includes(b.name)
+  const makes = ['create_artifact', 'edit_artifact', 'create_presentation', 'generate_image'].includes(b.name)
   // the call's arguments and result describe the artifact, so leaving the artifact out leaves the call out
   if (makes && !hasArtifact) return null
   const web = b.name === 'web_search' || b.name === 'read_url'

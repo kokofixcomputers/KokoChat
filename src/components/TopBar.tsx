@@ -32,7 +32,7 @@ function ProviderHeader({ p, count, open, onToggle, locked }: { p: { preset: str
   )
 }
 
-function ModelPicker() {
+export function ModelPicker() {
   const { providers, selected, select, openSettings } = useStore()
   const [q, setQ] = useState('')
   const current = providers.find((p) => p.id === selected?.providerId)

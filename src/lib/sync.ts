@@ -147,9 +147,9 @@ function localItems(): { items: Map<string, any>; skip: Set<string> } {
   if (s.selected) items.set('selected', s.selected)
   for (const p of s.providers) items.set('provider:' + p.id, p)
   for (const m of s.mcpServers) items.set('mcp:' + m.id, m)
-  // co-worker jobs sync to every device (only the desktop app shows and runs them); skip one while it is mid-run
+  // scheduled tasks sync to every device (each runs only on its own); skip one while it is mid-run
   for (const m of s.memories) items.set('memory:' + m.id, m)
-  for (const j of s.coworkers) { const k = 'cowork:' + j.id; if (j.runs.some((r) => r.status === 'running')) skip.add(k); else items.set(k, j) }
+  for (const t of s.tasks) { const k = 'task:' + t.id; if (t.lastStatus === 'running') skip.add(k); else items.set(k, t) }
   for (const c of s.chats) {
     if (c.mode === 'code') continue // folders and permissions only make sense on this computer
     const key = 'chat:' + c.id
@@ -379,7 +379,7 @@ function applyLocal(apply: Record<string, any | null>) {
     let providers: Provider[] = s.providers
     let mcpServers: McpServer[] = s.mcpServers
     let chats: Chat[] = s.chats
-    let coworkers = s.coworkers
+    let tasks = s.tasks
     let memories = s.memories
     for (const key of keys) {
       const v = apply[key]
@@ -396,9 +396,9 @@ function applyLocal(apply: Record<string, any | null>) {
       } else if (key.startsWith('memory:')) {
         const id = key.slice(7)
         memories = v ? (memories.some((m) => m.id === id) ? memories.map((m) => (m.id === id ? v : m)) : [v, ...memories]) : memories.filter((m) => m.id !== id)
-      } else if (key.startsWith('cowork:')) {
-        const id = key.slice(7)
-        coworkers = v ? (coworkers.some((j) => j.id === id) ? coworkers.map((j) => (j.id === id ? v : j)) : [...coworkers, v]) : coworkers.filter((j) => j.id !== id)
+      } else if (key.startsWith('task:')) {
+        const id = key.slice(5)
+        tasks = v ? (tasks.some((t) => t.id === id) ? tasks.map((t) => (t.id === id ? v : t)) : [...tasks, v]) : tasks.filter((t) => t.id !== id)
       } else if (key.startsWith('chat:')) {
         const id = key.slice(5)
         if (v) chats = chats.some((c) => c.id === id) ? chats.map((c) => (c.id === id ? v : c)) : [v, ...chats]
@@ -408,7 +408,7 @@ function applyLocal(apply: Record<string, any | null>) {
     // selected model must still point at an existing provider
     if (selected && !providers.some((p) => p.id === selected!.providerId)) selected = s.selected && providers.some((p) => p.id === s.selected!.providerId) ? s.selected : null
     const activeId = chats.some((c) => c.id === s.activeId) ? s.activeId : chats[0]?.id ?? null
-    return { settings, selected, providers, mcpServers, chats, activeId, coworkers, memories }
+    return { settings, selected, providers, mcpServers, chats, activeId, tasks, memories }
   })
 }
 
@@ -438,7 +438,7 @@ export function startAutoSync() {
   }
   let prev = useStore.getState()
   useStore.subscribe((s) => {
-    const changed = s.chats !== prev.chats || s.providers !== prev.providers || s.mcpServers !== prev.mcpServers || s.coworkers !== prev.coworkers || s.memories !== prev.memories || s.settings !== prev.settings || s.selected !== prev.selected
+    const changed = s.chats !== prev.chats || s.providers !== prev.providers || s.mcpServers !== prev.mcpServers || s.tasks !== prev.tasks || s.memories !== prev.memories || s.settings !== prev.settings || s.selected !== prev.selected
     const justSignedIn = !prev.sync.token && !!s.sync.token
     prev = s
     if (changed && s.sync.auto && s.sync.token) schedule(5000)

@@ -77,7 +77,7 @@ export async function runAgentTool(name: string, a: Record<string, any>, ctx: Ct
     if (childrenOf(parent.id).filter((c) => runs.has(c.id)).length >= MAX_AGENTS) throw new Error(`${MAX_AGENTS} sub-agents are already running. Use wait_for_agents, then start more.`)
     const id = st.startSubAgent(parent.id, label, task)
     ctx.update((b) => { b.meta = { ...(b.meta ?? {}), agentId: id, agentName: label } })
-    return { output: `Started sub-agent "${label}" (id ${id}). It is working in the background in the same project folder, at the same time as you. Carry on with your own work. Its report is sent to you automatically when you finish your reply, or call wait_for_agents to get it sooner.` }
+    return { output: `Started sub-agent "${label}" (id ${id}). It is working in the background at the same time as you. Carry on with your own work. Its report is sent to you automatically when you finish your reply, or call wait_for_agents to get it sooner.` }
   }
 
   // wait_for_agents
