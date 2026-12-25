@@ -1,3 +1,5 @@
+import { useStore } from '../store'
+import { unattendedRuns } from './tasks'
 import { useDock } from './dock'
 import { koko } from './desktop'
 import { permissionOf, requireApproval, rootOf } from './permissions'
@@ -81,11 +83,19 @@ async function allowHost(ctx: Ctx, url: string) {
   try { host = new URL(url).hostname } catch { throw new Error(`"${url}" is not a valid URL. Use a full address such as https://example.com.`) }
   if (!/^https?:$/.test(new URL(url).protocol)) throw new Error('Only http and https pages can be opened.')
   if (LOCAL.test(host) || permissionOf(ctx.chatId) === 'bypass') return
-  const key = rootOf(ctx.chatId) + '|' + host
-  if (allowedHosts.has(key)) return
+  const root = rootOf(ctx.chatId)
+  const key = root + '|' + host
+  const topic = useStore.getState().chats.find((c) => c.id === root)?.topic
+  if (allowedHosts.has(key) || topic?.hosts?.includes(host)) return
+  // nobody is there to ask, and this browser may be signed in to things
+  if (unattendedRuns.has(root)) throw new Error(`A scheduled run can only visit websites the user has allowed in this topic before, and ${host} is not one. Use web_search and read_url instead, and mention it in your report.`)
   await requireApproval(ctx.chatId, ctx.callId, { kind: 'tool', title: `Browse ${host}`, detail: url }, ctx.signal, ctx.update)
   allowedHosts.add(key)
+  if (topic) useStore.setState((s) => ({ chats: s.chats.map((c) => (c.id === root ? { ...c, topic: { ...c.topic, hosts: [...(c.topic?.hosts ?? []), host].slice(-50) } } : c)) }))
 }
+
+/** What a scheduled run may do in the browser: look, not act. */
+export const LOOK_ONLY = new Set(['browser_open', 'browser_navigate', 'browser_read', 'browser_scroll', 'browser_screenshot', 'browser_tabs'])
 
 interface Ctx { chatId: string; callId: string; signal: AbortSignal; update: (fn: (b: any) => void) => void }
 
@@ -249,6 +259,7 @@ const fmtEl = (e: any) => {
 export async function runBrowserTool(name: string, a: Record<string, any>, ctx: Ctx): Promise<{ output: string; images?: string[] }> {
   const meta = (m: Record<string, unknown>) => ctx.update((b) => { b.meta = { ...(b.meta ?? {}), ...m } })
   const dock = useDock.getState()
+  if (unattendedRuns.has(rootOf(ctx.chatId)) && !LOOK_ONLY.has(name)) throw new Error('A scheduled run can only look at pages: it cannot click, type or press keys. Say in your report what needs doing.')
 
   if (name === 'browser_tabs') {
     const list = dock.tabs.filter((t) => t.kind === 'browser')

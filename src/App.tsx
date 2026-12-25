@@ -80,7 +80,9 @@ export default function App() {
   const desktop = isDesktop()
   const mac = desktop && koko()?.platform === 'darwin'
   const activePluginTab = useDock((s) => s.tabs.find((t) => t.id === s.active)?.kind === 'plugin')
-  const showDock = desktop && dockOpen && (appMode === 'code' || activePluginTab)
+  // Tasks use the browser too, and a scheduled one may open it while you are in a chat
+  const activeBrowserTab = useDock((s) => s.tabs.find((t) => t.id === s.active)?.kind === 'browser')
+  const showDock = desktop && dockOpen && (appMode === 'code' || tasksOpen || activePluginTab || activeBrowserTab)
   const [pw, setPw] = useState(() => Number(localStorage.getItem('koko:panelw')) || 640)
 
   useEffect(() => {

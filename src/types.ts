@@ -191,7 +191,7 @@ export interface ScheduledTask {
 
 export interface Chat {
   /** a topic on the Tasks page (not listed with ordinary chats); `home` is the general one */
-  topic?: { home?: boolean; unread?: boolean }
+  topic?: { home?: boolean; unread?: boolean; /** websites allowed in the side browser; scheduled runs may visit only these */ hosts?: string[] }
   id: string
   title: string
   createdAt: number
